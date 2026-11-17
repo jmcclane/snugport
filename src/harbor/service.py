@@ -250,18 +250,25 @@ class Service:
             self.notifier.clear(f"sync:{job.name}:")
             self.notifier.send("sync_summary", f"Sync erfolgreich: {job.name}", _summary(stats), account=job.account)
 
-    def schedule_text(self, job) -> str:
+    def _schedule(self, job) -> tuple[str | None, int]:
+        """(time of day, minutes): the job's own schedule, else its account's. A time of day wins."""
+        if job.daily_at or job.interval_minutes:
+            return job.daily_at, job.interval_minutes or 0
         acct = self.cfg.account(job.account)
-        if job.interval_minutes is None and acct.daily_at:
-            return f"täglich um {acct.daily_at}"
-        minutes = job.interval_minutes or acct.interval_minutes
+        return acct.daily_at, acct.interval_minutes
+
+    def schedule_text(self, job) -> str:
+        daily_at, minutes = self._schedule(job)
+        if daily_at:
+            return f"täglich um {daily_at}"
         return f"alle {minutes // 60} h" if minutes % 60 == 0 else f"alle {minutes} min"
 
     def next_due(self, name: str) -> datetime | None:
         """When the scheduler will start the job next (None = disabled).
 
-        The schedule is the account's (an interval, or a daily time), unless
-        the job sets its own interval.
+        The schedule is the account's (an interval, or a daily time), unless the
+        job sets its own. A failed run changes nothing about it: the next one starts
+        at the next regular time, and whoever wants it sooner starts it by hand.
         """
         job = self.jobs[name]
         if not job.enabled:
@@ -269,19 +276,14 @@ class Service:
         last = self.state.last_run(name, include_dry=False)
         if not last:
             return self.started
-        acct = self.cfg.account(job.account)
-        started, failed = parse(last["started"]), last["status"] not in (*GOOD, "cancelled")
-        if job.interval_minutes is None and acct.daily_at:
-            if failed:
-                return started + timedelta(minutes=30)  # do not wait a whole day after a failure
+        started = parse(last["started"])
+        daily_at, minutes = self._schedule(job)
+        if daily_at:
             local = started.astimezone()
-            hour, minute = map(int, acct.daily_at.split(":"))
+            hour, minute = map(int, daily_at.split(":"))
             due = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
             return due if due > local else due + timedelta(days=1)
-        wait = timedelta(minutes=job.interval_minutes or acct.interval_minutes)
-        if failed:
-            wait = max(timedelta(minutes=5), wait / 4)  # retry failed runs sooner
-        return started + wait
+        return started + timedelta(minutes=minutes)
 
     # --- periodic work --------------------------------------------------------
     def check_auth_if_due(self) -> None:

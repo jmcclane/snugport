@@ -34,6 +34,16 @@ ROUTINE_EVENTS = ("sync_started", "sync_summary")
 ALERT_EVENTS = tuple(e for e in EVENTS if e not in ROUTINE_EVENTS and e != "test")
 
 
+DAILY_AT = r"^([01]\d|2[0-3]):[0-5]\d$"
+
+
+def _time_from_yaml(cls, value):
+    # YAML reads an unquoted 13:15 as the number 795 (base 60); take it as the time it was meant to be.
+    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 24 * 60:
+        return f"{value // 60:02d}:{value % 60:02d}"
+    return value
+
+
 class AccountCfg(BaseModel):
     name: str
     apple_id: str
@@ -46,18 +56,12 @@ class AccountCfg(BaseModel):
     china_mainland: bool = False
     # When this account's jobs run: every N minutes, or once a day at HH:MM (local time).
     interval_minutes: int = Field(360, ge=1)
-    daily_at: str | None = Field(None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    daily_at: str | None = Field(None, pattern=DAILY_AT)
     # What this account reports. Problems and all-clears by default; add
     # sync_started / sync_summary for a message on every run, or "*" for everything.
     notify: list[str] = Field(default_factory=lambda: list(ALERT_EVENTS))
 
-    @field_validator("daily_at", mode="before")
-    @classmethod
-    def _yaml_time(cls, value):
-        # YAML reads an unquoted 13:15 as the number 795 (base 60); take it as the time it was meant to be.
-        if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 24 * 60:
-            return f"{value // 60:02d}:{value % 60:02d}"
-        return value
+    _yaml_time = field_validator("daily_at", mode="before")(_time_from_yaml)
 
     def wants(self, event: str) -> bool:
         return event == "test" or "*" in self.notify or event in self.notify
@@ -84,8 +88,19 @@ class _JobBase(BaseModel):
     name: str
     account: str
     target: Path
-    interval_minutes: int | None = Field(None, ge=1)  # None = the account's schedule
+    # A schedule of the job's own: every N minutes, or once a day at HH:MM (local time).
+    # Neither = the account's schedule.
+    interval_minutes: int | None = Field(None, ge=1)
+    daily_at: str | None = Field(None, pattern=DAILY_AT)
     enabled: bool = True
+
+    _yaml_time = field_validator("daily_at", mode="before")(_time_from_yaml)
+
+    @model_validator(mode="after")
+    def _one_schedule(self) -> "_JobBase":
+        if self.interval_minutes is not None and self.daily_at is not None:
+            raise ValueError("a job runs either at an interval ('interval_minutes') or at a time of day ('daily_at'), not both")
+        return self
 
 
 class PhotosJob(_JobBase):

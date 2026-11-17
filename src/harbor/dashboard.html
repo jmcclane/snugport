@@ -6,112 +6,227 @@
 <title>iCloud Harbor</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f6feb'/%3E%3Cpath d='M16 6a3 3 0 0 1 1.2 5.75V14h3.3v2.4h-3.3v7.4a6.6 6.6 0 0 0 5.1-4.7l-1.9.5 2.9-4.6 2.5 4.8-1.6-.4A9.2 9.2 0 0 1 16 26.6a9.2 9.2 0 0 1-8.2-7.2l-1.6.4 2.5-4.8 2.9 4.6-1.9-.5a6.6 6.6 0 0 0 5.1 4.7v-7.4h-3.3V14h3.3v-2.25A3 3 0 0 1 16 6zm0 1.9a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
+/* System colours with a light and a dark value each; status colours are only ever used for status. */
 :root {
-  --bg: #f4f5f7; --card: #fff; --text: #1c2430; --muted: #66707d; --line: #e2e5ea;
-  --accent: #1f6feb; --ok: #1a7f4b; --ok-bg: #e3f5ea; --warn: #9a6200; --warn-bg: #fdf1d3;
-  --bad: #b3261e; --bad-bg: #fde7e5; --idle: #5b6572; --idle-bg: #eceef1;
+  color-scheme: light dark;
+  --bg: #f2f2f7; --card: #fff; --raised: #f2f2f7; --text: #000; --muted: #6e6e73; --faint: #aeaeb2;
+  --line: rgba(60, 60, 67, .18); --fill: rgba(120, 120, 128, .12); --fill-strong: rgba(120, 120, 128, .2);
+  --accent: #007aff; --on-accent: #fff;
+  --ok: #248a3d; --ok-bg: rgba(52, 199, 89, .16); --warn: #b25000; --warn-bg: rgba(255, 149, 0, .18);
+  --bad: #d70015; --bad-bg: rgba(255, 59, 48, .14); --idle: #6e6e73; --idle-bg: rgba(120, 120, 128, .14);
+  --bar: rgba(242, 242, 247, .72);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #12161c; --card: #1b212a; --text: #e6e9ee; --muted: #98a2b0; --line: #2c3440;
-    --accent: #6ea8ff; --ok: #5fd08f; --ok-bg: #173526; --warn: #f0c060; --warn-bg: #3b2e10;
-    --bad: #ff8f86; --bad-bg: #431c19; --idle: #a9b2be; --idle-bg: #2a313b; }
+  :root { --bg: #000; --card: #1c1c1e; --raised: #2c2c2e; --text: #fff; --muted: #98989d; --faint: #636366;
+    --line: rgba(84, 84, 88, .6); --fill: rgba(120, 120, 128, .24); --fill-strong: rgba(120, 120, 128, .36);
+    --accent: #0a84ff;
+    --ok: #30d158; --ok-bg: rgba(48, 209, 88, .18); --warn: #ff9f0a; --warn-bg: rgba(255, 159, 10, .2);
+    --bad: #ff453a; --bad-bg: rgba(255, 69, 58, .2); --idle: #98989d; --idle-bg: rgba(120, 120, 128, .28);
+    --bar: rgba(0, 0, 0, .6); }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text);
-  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: var(--card);
-  border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-header h1 { font-size: 17px; margin: 0; }
+body { margin: 0; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased;
+  font: 15px/1.47 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+/* The one translucent surface: the bar the content scrolls under. */
+header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--bar); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: .5px solid var(--line); flex-wrap: wrap; }
+header h1 { font-size: 17px; font-weight: 600; letter-spacing: -.01em; margin: 0; }
 header .ver { color: var(--muted); font-size: 12px; }
-nav { display: flex; gap: 4px; margin-left: auto; }
-nav button { background: none; border: 0; padding: 7px 14px; border-radius: 7px; color: var(--muted);
-  font: inherit; cursor: pointer; }
-nav button.on { background: var(--idle-bg); color: var(--text); font-weight: 600; }
-main { max-width: 1120px; margin: 0 auto; padding: 20px 24px 60px; }
-h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 0 10px; }
-.banner { padding: 12px 16px; border-radius: 10px; font-weight: 600; margin-bottom: 4px; }
+nav, .seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--fill); }
+nav { margin-left: auto; }
+nav button, .seg button { font: inherit; font-size: 13px; font-weight: 500; border: 0; background: none; color: var(--text);
+  padding: 5px 14px; border-radius: 7px; cursor: pointer; transition: background .15s; }
+nav button.on, .seg button.on { background: var(--card); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .14); }
+@media (prefers-color-scheme: dark) { nav button.on, .seg button.on { background: #636366; box-shadow: none; } }
+main { max-width: 1040px; margin: 0 auto; padding: 8px 24px 72px; }
+h1.title { font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -.022em; margin: 28px 0 20px; }
+h2 { font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -.012em; margin: 40px 0 12px;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+h2 .sub { font-weight: 400; }
+.banner { padding: 12px 16px; border-radius: 14px; font-weight: 600; margin-bottom: 8px; }
 .banner.ok { background: var(--ok-bg); color: var(--ok); }
 .banner.bad { background: var(--bad-bg); color: var(--bad); }
-.banner.warn { background: var(--warn-bg); color: var(--warn); margin-top: 8px; font-weight: 500; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.banner.warn { background: var(--warn-bg); color: var(--warn); font-weight: 500; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+.card { background: var(--card); border-radius: 16px; padding: 20px; }
 .card .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-.card h3 { margin: 0; font-size: 15px; }
-.sub { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
-.badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.card h3 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.sub { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .badge.ok { background: var(--ok-bg); color: var(--ok); }
 .badge.warn { background: var(--warn-bg); color: var(--warn); }
 .badge.bad { background: var(--bad-bg); color: var(--bad); }
 .badge.idle { background: var(--idle-bg); color: var(--idle); }
-.bar { height: 6px; background: var(--idle-bg); border-radius: 3px; margin: 10px 0 4px; overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--ok); }
+.bar { height: 4px; background: var(--fill-strong); border-radius: 2px; margin: 12px 0 6px; overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width .3s; }
 .bar.warn i { background: var(--warn); }
-.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
-input[type=password], input[type=text] { font: inherit; padding: 6px 9px; border: 1px solid var(--line);
-  border-radius: 7px; background: var(--bg); color: var(--text); min-width: 0; flex: 1 1 130px; }
-button.b { font: inherit; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--line);
-  background: var(--card); color: var(--text); cursor: pointer; }
-button.b.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-@media (prefers-color-scheme: dark) { button.b.primary { color: #0b1220; } }
-button.b:disabled { opacity: .55; cursor: default; }
-button.b.primary:disabled { background: var(--idle-bg); border-color: var(--line); color: var(--muted); }
-.hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+input[type=password], input[type=text], input[type=number], input[type=time], select, textarea {
+  font: inherit; color: var(--text); background: var(--fill); border: 0; border-radius: 10px; padding: 7px 12px; min-width: 0; }
+input[type=password], input[type=text] { flex: 1 1 130px; }
+select { padding-right: 28px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; }
+/* Buttons: grey capsule with the accent as text; the filled one is the single main action of its row. */
+.b { font: inherit; font-size: 14px; font-weight: 500; min-height: 32px; padding: 5px 14px; border-radius: 999px; border: 0;
+  background: var(--fill); color: var(--accent); cursor: pointer; transition: background .15s, opacity .15s; }
+.b:hover { background: var(--fill-strong); }
+.b.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.b.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
+.b:disabled { opacity: .4; cursor: default; }
+.b.primary:disabled { background: var(--fill); color: var(--muted); opacity: 1; }
+@media (pointer: coarse) { .b { min-height: 44px; padding: 8px 18px; } nav button, .seg button { padding: 9px 16px; } }
+.hint { font-size: 12px; color: var(--muted); margin-top: 10px; }
 .detail { margin-top: 8px; font-size: 13px; color: var(--bad); overflow-wrap: anywhere; }
-table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line);
-  border-radius: 12px; overflow: hidden; }
-th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { font-size: 12px; color: var(--muted); font-weight: 600; }
+/* Lists and tables are one quiet surface with hairlines between the rows. */
+table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 16px; overflow: hidden; }
+th, td { text-align: left; padding: 11px 16px; border-bottom: .5px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 500; }
 tr:last-child td { border-bottom: 0; }
-td.num { white-space: nowrap; }
-.scroll { overflow-x: auto; }
+td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.scroll { overflow-x: auto; border-radius: 16px; }
+.list { background: var(--card); border-radius: 16px; }
+.list > * { padding: 16px 20px; border-bottom: .5px solid var(--line); }
+.list > *:last-child { border-bottom: 0; }
+.job { display: grid; grid-template-columns: minmax(130px, .9fr) minmax(0, 2.2fr) minmax(0, 1.7fr) auto; gap: 8px 24px; align-items: start; }
+.job .name { font-size: 17px; font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.job .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.job .stock { font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) { .job { grid-template-columns: 1fr; } .job .acts { justify-content: flex-start; position: relative; } }
+.chan { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.chan b { font-weight: 600; }
 textarea { width: 100%; min-height: 420px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text);
-  tab-size: 2; }
-pre { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto;
+  padding: 14px; border-radius: 14px; background: var(--card); tab-size: 2; }
+pre { background: var(--card); border-radius: 14px; padding: 14px; overflow-x: auto;
   font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 8px 0 0; white-space: pre-wrap; }
-#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 10px 16px; border-radius: 9px;
-  background: var(--text); color: var(--bg); max-width: 90vw; white-space: pre-wrap; display: none; z-index: 9; }
+#toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); padding: 11px 18px; border-radius: 14px;
+  background: rgba(40, 40, 42, .92); color: #fff; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  max-width: 90vw; white-space: pre-wrap; display: none; z-index: 9; font-size: 14px; }
 #toast.bad { background: var(--bad); color: #fff; }
-select { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); }
-#history .strip { display: grid; gap: 3px; }
-#history .day { height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--muted);
-  font: 600 11px/1 inherit; font-family: inherit; cursor: pointer; overflow: hidden; position: relative; }
-#history .day.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
-#history .day.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
-#history .day.bad { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
-#history .day.idle { background: var(--idle-bg); color: var(--idle); border-color: transparent; }
+/* History: one tile per day. Up to 30 days in a row with the number of files; longer ranges as a
+   calendar, weeks as columns. */
+#history .strip { display: grid; gap: 4px; }
+#history .cal { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); gap: 3px; justify-content: start; }
+#history .day { height: 38px; padding: 0; border: 0; border-radius: 7px; background: var(--fill); color: var(--muted);
+  font: 600 11px/1 inherit; font-family: inherit; font-variant-numeric: tabular-nums; cursor: pointer; overflow: hidden; position: relative;
+  transition: background .15s; }
+#history .cal .day { width: 100%; height: auto; aspect-ratio: 1; border-radius: 4px; font-size: 0; }
+#history .cal .gap { visibility: hidden; }
+#history .day.none { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+#history .day.ok { background: var(--ok-bg); color: var(--ok); }
+#history .day.warn { background: var(--warn-bg); color: var(--warn); }
+#history .day.bad { background: var(--bad-bg); color: var(--bad); }
+#history .day.idle { background: var(--idle-bg); color: var(--idle); }
 #history .day.on { outline: 2px solid var(--accent); outline-offset: 1px; }
-#history .day.caught::after { content: ""; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--warn); }
-#history .axis { display: grid; gap: 3px; font-size: 11px; color: var(--muted); margin-top: 4px; white-space: nowrap; }
-#histday { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
-#histday table { margin-top: 6px; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.seg button { font: inherit; border: 0; background: var(--card); color: var(--muted); padding: 6px 14px; cursor: pointer; }
-.seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
-@media (prefers-color-scheme: dark) { .seg button.on { color: #0b1220; } }
-.ctabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
-.ctabs button { font: inherit; border: 0; background: none; color: var(--muted); padding: 8px 14px; cursor: pointer;
-  border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.ctabs button.on { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
-.fields input[type=time] { font: inherit; font-size: 14px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); }
-.fgroup { margin-bottom: 22px; }
-.fgroup > h3 { font-size: 15px; margin: 0 0 4px; }
+#history .day.caught::after { content: ""; position: absolute; top: 4px; right: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--warn); }
+#history .cal .day.caught::after { top: 2px; right: 2px; width: 4px; height: 4px; }
+#history .axis { display: grid; gap: 4px; font-size: 11px; color: var(--muted); margin-top: 6px; white-space: nowrap; }
+#history .cal + .axis { gap: 3px; justify-content: start; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 14px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; position: relative; }
+.legend i.none { box-shadow: inset 0 0 0 1px var(--line); }
+.legend i.dot { background: var(--ok-bg); }
+.legend i.dot::after { content: ""; position: absolute; top: 1px; right: 1px; width: 4px; height: 4px; border-radius: 50%; background: var(--warn); }
+#histday { margin-top: 18px; border-top: .5px solid var(--line); padding-top: 14px; }
+.runs { margin-top: 10px; background: var(--raised); border-radius: 12px; }
+.runs.plain { margin-top: 0; background: var(--card); border-radius: 16px; }
+.event { display: grid; grid-template-columns: 150px minmax(90px, 170px) minmax(0, 1fr); gap: 2px 16px; align-items: baseline;
+  padding: 11px 16px; border-bottom: .5px solid var(--line); }
+.event:last-child { border-bottom: 0; }
+.event .when { font-variant-numeric: tabular-nums; }
+.event .bad { color: var(--bad); }
+@media (max-width: 700px) { .event { grid-template-columns: 1fr auto; } .event .what { grid-column: 1 / -1; } }
+.empty { padding: 18px 20px; color: var(--muted); background: var(--card); border-radius: 16px; }
+.run { display: grid; grid-template-columns: 150px minmax(90px, 150px) 150px minmax(0, 1fr); gap: 4px 16px; align-items: baseline;
+  padding: 11px 16px; border-bottom: .5px solid var(--line); }
+.run:last-child { border-bottom: 0; }
+.run .when { font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) { .run { grid-template-columns: 1fr auto; } .run .what { grid-column: 1 / -1; } }
+/* Actions used now and then sit in a menu next to the main one. */
+.menu { position: relative; }
+.menu summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; user-select: none; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu .pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 4; min-width: 220px; padding: 6px; border-radius: 14px;
+  background: var(--card); box-shadow: 0 0 0 .5px var(--line), 0 10px 30px rgba(0, 0, 0, .18); display: flex; flex-direction: column; gap: 2px; }
+@media (prefers-color-scheme: dark) { .menu .pop { background: var(--raised); } }
+.menu .pop button { font: inherit; text-align: left; border: 0; background: none; color: var(--text); padding: 8px 12px; border-radius: 9px; cursor: pointer; }
+.menu .pop button:hover { background: var(--fill); }
+.menu .pop .sub { display: block; }
+.path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 860px) { .menu { position: static; } .menu .pop { left: 0; right: 0; } }  /* as wide as the row of buttons */
+.ctabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fill); margin-bottom: 24px; }
+.ctabs button { font: inherit; font-size: 13px; font-weight: 500; border: 0; background: none; color: var(--text); padding: 5px 14px;
+  border-radius: 7px; cursor: pointer; transition: background .15s; }
+.ctabs button.on { background: var(--card); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .14); }
+.ctabs button[data-add] { color: var(--accent); }
+@media (prefers-color-scheme: dark) { .ctabs button.on { background: #636366; box-shadow: none; } }
+@media (pointer: coarse) { .ctabs button { padding: 9px 16px; } }
+.fgroup { margin-bottom: 26px; }
+.fgroup > h3 { font-size: 17px; font-weight: 600; margin: 0 0 4px; }
 .fgroup > .sub { margin-bottom: 10px; }
-.item { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; }
-.item .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-weight: 600; }
-.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px 16px; align-items: start; }
-.fields label, .fields .fld { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--muted); }
-.fields label.chk { flex-direction: row; align-items: center; gap: 7px; color: var(--text); font-size: 14px; padding-top: 18px; }
+.item { background: var(--card); border-radius: 16px; padding: 18px 20px; margin-bottom: 12px; }
+.item .head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; font-weight: 600; }
+.item .head > span { margin-right: auto; font-size: 17px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.item .head .chk { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; font-size: 14px; font-weight: 400;
+  color: var(--muted); cursor: pointer; }
+/* A job's settings in named groups, each set off by a hairline. */
+.grp { grid-column: 1 / -1; font-size: 13px; font-weight: 600; color: var(--text); padding-top: 16px; margin-top: 6px;
+  border-top: .5px solid var(--line); }
+.grp:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+.grp .fh { display: block; font-weight: 400; margin-top: 2px; }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 16px; align-items: start; }
+.fields label, .fields .fld { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .fields .wide { grid-column: 1 / -1; }
-.fields input[type=text], .fields input[type=number], .fields select { width: 100%; font: inherit; font-size: 14px; flex: none;
-  padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); }
-.fields input:disabled, .fields select:disabled { opacity: .5; }
-.checks { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text); font-size: 14px; }
-.checks label { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: 14px; }
-.fh { font-size: 11.5px; color: var(--muted); }
-.savebar { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0; margin-top: 4px; border-top: 1px solid var(--line); }
+.fields input[type=text], .fields input[type=number], .fields select { width: 100%; flex: none; }
+.fields input:disabled, .fields select:disabled { opacity: .45; }
+.checks { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--text); font-size: 15px; }
+.checks label { flex-direction: row; align-items: center; gap: 7px; color: var(--text); font-size: 15px; }
+input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+/* A single on/off setting is a switch; the label comes first, the switch sits at the end of the row. */
+.fields label.chk { flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 16px; color: var(--text);
+  font-size: 15px; padding: 0; min-height: 40px; cursor: pointer; grid-column: 1 / -1; max-width: 560px; }  /* one below the other: side by side the switches end at different heights */
+.switches { grid-column: 1 / -1; display: grid; width: fit-content; max-width: 100%; }
+.fields .switches label.chk { max-width: none; gap: 28px; }
+.chk input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; width: 44px; height: 26px; margin: 0; border-radius: 13px;
+  background: var(--fill-strong); position: relative; cursor: pointer; transition: background .2s; }
+.chk input[type=checkbox]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .2s; }
+.chk input[type=checkbox]:checked { background: #34c759; }
+.chk input[type=checkbox]:checked::after { transform: translateX(18px); }
+.chk input[type=checkbox]:disabled { opacity: .45; cursor: default; }
+/* A row of switches inside a group of choices reads as a short list. */
+.checks label.chk { flex: 1 1 100%; padding: 0; }
+.fh { font-size: 12px; color: var(--muted); }
+.savebar { position: sticky; bottom: 0; background: var(--bar); -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px); padding: 12px 0; margin-top: 4px; border-top: .5px solid var(--line); }
 details.sub { margin-top: 6px; } details.sub summary { cursor: pointer; } details.sub div { margin: 6px 0 0 14px; overflow-wrap: anywhere; }
+/* Confirmation: a small sheet in the middle of the dimmed page. Cancel is the default and on Escape. */
+dialog { border: 0; border-radius: 18px; padding: 24px 22px 18px; width: min(400px, calc(100vw - 40px)); background: var(--card); color: var(--text);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .32); }
+@media (prefers-color-scheme: dark) { dialog { background: var(--raised); } }
+dialog::backdrop { background: rgba(0, 0, 0, .38); }
+dialog[open] { animation: sheet .18s ease-out; }
+@keyframes sheet { from { opacity: 0; transform: scale(.96); } }
+dialog h3 { margin: 0 0 6px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; text-align: center; }
+dialog p { margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+dialog ul { margin: 12px 0 0; padding: 12px 14px 12px 30px; border-radius: 12px; background: var(--fill); font-size: 14px; }
+dialog li + li { margin-top: 6px; }
+dialog form { display: flex; gap: 10px; margin-top: 20px; }
+dialog form .b { flex: 1; min-height: 40px; }
+.b.danger { background: var(--bad); color: #fff; font-weight: 600; }
+.b.danger:hover { background: color-mix(in srgb, var(--bad) 88%, #000); }
+@media (prefers-color-scheme: dark) { .b.danger { color: #000; } }
+@media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } }
 .hidden { display: none; }
+.range { display: none; font-size: 11px; color: var(--muted); margin-top: 6px; }
+/* On a phone 30 tiles in one row are too narrow to read: three rows of ten, and the range as text. */
+@media (max-width: 600px) { #history .strip { grid-template-columns: repeat(10, minmax(0, 1fr)) !important; }
+  #history .strip + .axis { display: none; } #history .strip ~ .range { display: block; }
+  header { padding: 10px 16px; } main { padding: 4px 16px 64px; } h1.title { font-size: 28px; margin: 20px 0 16px; }
+  .card, .item { padding: 16px; } .list > * { padding: 14px 16px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -125,22 +240,26 @@ details.sub { margin-top: 6px; } details.sub summary { cursor: pointer; } detail
 </header>
 <main>
   <section id="tab-overview">
+    <h1 class="title">Übersicht</h1>
     <div id="banner"></div>
     <h2>Apple-Konten</h2><div class="grid" id="accounts"></div>
-    <h2>Sync-Jobs <span id="schedctl" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2><div class="scroll" id="jobs"></div>
-    <h2>Verlauf <span class="sub" style="text-transform:none;letter-spacing:0">ein Feld pro Tag, letzte 30 Tage · Zahl: übertragene Dateien · Klick zeigt die Läufe des Tages</span></h2>
+    <h2>Sync-Jobs <span id="schedctl" style="margin-left:auto"></span></h2><div id="jobs"></div>
+    <h2>Verlauf</h2>
     <div class="card">
-      <div class="row" style="margin:0 0 8px"><label class="sub" for="histjob">Job</label>
-        <select id="histjob"><option value="">Alle Jobs</option></select>
-        <span class="sub" id="histsum"></span>
+      <div class="row" style="margin:0 0 16px">
+        <div class="seg" id="histrange"><button data-days="30" class="on">30 Tage</button><button data-days="90">90 Tage</button><button data-days="365">1 Jahr</button></div>
+        <select id="histjob" aria-label="Job"><option value="">Alle Jobs</option></select>
         <button class="b" data-act="history-clear" style="margin-left:auto">Verlauf löschen</button></div>
       <div id="history"></div>
+      <div class="legend" id="histlegend"></div>
+      <div class="sub" id="histsum" style="margin-top:10px"></div>
       <div id="histday"></div>
     </div>
-    <h2>Benachrichtigungen</h2><div class="card" id="channels"></div>
+    <h2>Benachrichtigungen</h2><div id="channels"></div>
   </section>
   <section id="tab-config" class="hidden">
-    <h2>Konfiguration <span class="sub" id="cfgpath" style="text-transform:none;letter-spacing:0"></span></h2>
+    <h1 class="title">Konfiguration</h1>
+    <h2 style="margin-top:0"><span class="sub" id="cfgpath" style="text-transform:none;letter-spacing:0"></span></h2>
     <div class="row" style="margin:0 0 14px">
       <div class="seg"><button data-mode="form" class="on">Einfach</button><button data-mode="yaml">Erweitert (YAML)</button></div>
       <span class="sub" id="cfgnote">Beide Ansichten zeigen dieselbe Konfiguration. Gespeichert wird erst mit dem Knopf unten.</span>
@@ -153,18 +272,21 @@ details.sub { margin-top: 6px; } details.sub summary { cursor: pointer; } detail
     </div>
     <pre id="cfgerr" class="hidden"></pre>
     <div class="row savebar">
-      <button class="b primary" data-act="cfg-save">Prüfen und speichern</button>
-      <button class="b" data-act="cfg-reload">Verwerfen</button>
+      <button class="b primary" id="cfgsave" data-act="cfg-save" disabled>Prüfen und speichern</button>
+      <button class="b" id="cfgdiscard" data-act="cfg-reload" disabled>Verwerfen</button>
       <span class="sub">Die Änderung wird sofort aktiv. Die vorherige Fassung bleibt als .bak erhalten.</span>
     </div>
   </section>
   <section id="tab-log" class="hidden">
-    <h2>Letzte Läufe</h2><div class="scroll" id="runs"></div>
-    <h2>Ereignisse <button class="b" data-act="events-clear" style="margin-left:10px;text-transform:none;letter-spacing:0;font-weight:400">Protokoll leeren</button></h2>
-    <div class="sub" style="margin:-4px 0 8px">Ereignisse, die älter als 90 Tage sind, werden automatisch entfernt.</div><div class="scroll" id="events"></div>
+    <h1 class="title">Protokoll</h1>
+    <h2 style="margin-top:0">Letzte Läufe</h2><div id="runs"></div>
+    <h2>Ereignisse <button class="b" data-act="events-clear" style="margin-left:auto">Protokoll leeren</button></h2>
+    <div class="sub" style="margin:-4px 0 12px">Ereignisse, die älter als 90 Tage sind, werden automatisch entfernt.</div><div id="events"></div>
   </section>
 </main>
 <div id="toast"></div>
+<dialog id="ask" aria-labelledby="ask-title"><h3 id="ask-title"></h3><p id="ask-text"></p><ul id="ask-list"></ul>
+  <form method="dialog"><button class="b" value="no">Abbrechen</button><button class="b primary" id="ask-ok" value="yes"></button></form></dialog>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -193,6 +315,16 @@ const statsLine = s => !s || s.seen === undefined ? "" :
   (s.moved ? `, ${s.moved} verschoben` : "") + (s.hidden ? `, ${s.hidden} Originale ausgeblendet` : "") + (s.trashed ? `, ${s.trashed} in Papierkorb` : "") + (s.deleted ? `, ${s.deleted} gelöscht` : "") + (s.failed ? `, ${s.failed} fehlgeschlagen` : "") +
   (s.bytes ? ` · ${fmtBytes(s.bytes)}` : "");
 
+// Asks before something that cannot simply be undone. Resolves to true only for the confirming button.
+function ask({ title, text = "", list = [], ok = "OK", danger = false }) {
+  const d = $("ask"), b = $("ask-ok");
+  $("ask-title").textContent = title;
+  $("ask-text").textContent = text; $("ask-text").hidden = !text;
+  $("ask-list").innerHTML = list.map(x => `<li>${esc(x)}</li>`).join(""); $("ask-list").hidden = !list.length;
+  b.textContent = ok; b.className = "b " + (danger ? "danger" : "primary");
+  return new Promise(done => { d.returnValue = "no"; d.onclose = () => done(d.returnValue === "yes");
+    d.showModal(); d.querySelector('[value="no"]').focus(); });
+}
 let toastTimer;
 function toast(msg, bad) { const t = $("toast"); t.textContent = msg; t.className = bad ? "bad" : "";
   t.style.display = "block"; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = "none", bad ? 8000 : 3500); }
@@ -253,7 +385,7 @@ function accountCard(a) {
 
 function jobsTable(jobs) {
   if (!jobs.length) return `<div class="card sub">Noch keine Jobs. Lege unter „Konfiguration“ Foto- oder Drive-Jobs an.</div>`;
-  const rows = jobs.map(j => {
+  return `<div class="list">` + jobs.map(j => {
     const n = esc(j.name), r = j.last_run;
     const queued = j.running && !j.progress;  // claimed, but another job of this account is still running
     const mode = j.running_dry ? "Testlauf" : "echter Lauf";
@@ -270,22 +402,26 @@ function jobsTable(jobs) {
     const err = (!j.running || queued) && r && r.error ? `<div class="detail">${queued ? "Letzter Lauf: " : ""}${esc(r.error)}</div>` : "";
     const plan = j.running ? (j.progress && planLine(j.progress) ? `<div class="sub">${esc(planLine(j.progress))}</div>` : "") : r && r.dry_run ? planDetails(r.stats) : "";
     const off = j.running || j.blocked_by_auth ? "disabled" : "";
+    const item = (act, label, note) => `<button data-act="${act}" data-name="${n}">${label}<span class="sub">${note}</span></button>`;
+    const more = off ? `<button class="b" disabled>Mehr</button>` : `<details class="menu"><summary class="b">Mehr</summary><div class="pop">` +
+      item("run-dry", "Testlauf", "zeigt, was geladen würde, und ändert nichts") +
+      (j.recent ? item("run-full", "Vollständig abgleichen", "geht einmal die ganze Mediathek durch") : "") +
+      `</div></details>`;
+    // what a stopped run is waiting for stays in sight
     const force = !j.running && r && r.status === "blocked" ?
       `<button class="b" data-act="run-force" data-name="${n}" ${off}>Löschungen erlauben</button>` : "";
-    return `<tr><td><b>${n}</b><div class="sub">${j.kind === "photos" ? "Fotos" : "Drive"} · ${esc(j.account)}</div></td>
-      <td>${st}${prog}<div class="sub">${esc(info)}</div>${plan}${err}</td>
-      <td class="num">${j.totals.count} Dateien<div class="sub">${fmtBytes(j.totals.bytes)}</div></td>
-      <td><span class="sub">${esc(j.target)}</span><div class="sub">${esc(j.schedule)} · nächster Lauf ${j.blocked_by_auth || !j.enabled || SCHED_PAUSED ? "–" : fmtTime(j.next_due)}</div>
-        <div class="sub">letzter Erfolg: ${fmtTime(j.last_success)}</div>${full}</td>
-      <td><div class="row" style="margin:0"><button class="b primary" data-act="run" data-name="${n}" ${off}>Jetzt synchronisieren</button>
-        <button class="b" data-act="run-dry" data-name="${n}" ${off}>Testlauf</button>${force}
-        ${j.recent ? `<button class="b" data-act="run-full" data-name="${n}" ${off}>Vollständig abgleichen</button>` : ""}
-        ${j.running ? `<button class="b" data-act="cancel" data-name="${n}">Abbrechen</button>` : ""}</div></td></tr>`;
-  }).join("");
-  return `<table><tr><th>Job</th><th>Status</th><th>Bestand</th><th>Ziel und Zeitplan</th><th></th></tr>${rows}</table>`;
+    return `<div class="job"><div><div class="name">${n}</div><div class="sub">${j.kind === "photos" ? "Fotos" : "Drive"} · ${esc(j.account)}</div>
+        <div class="stock" style="margin-top:8px">${j.totals.count.toLocaleString("de-DE")} Dateien</div><div class="sub">${fmtBytes(j.totals.bytes)}</div></div>
+      <div>${st}${prog}<div class="sub" style="margin-top:6px">${esc(info)}</div>${plan}${err}</div>
+      <div><div class="sub path" title="${esc(j.target)}">${esc(shortPath(j.target))}</div><div class="sub">${esc(j.schedule)} · nächster Lauf ${j.blocked_by_auth || !j.enabled || SCHED_PAUSED ? "–" : fmtTime(j.next_due)}</div>
+        <div class="sub">letzter Erfolg: ${fmtTime(j.last_success)}</div>${full}</div>
+      <div class="acts">${j.running ? `<button class="b" data-act="cancel" data-name="${n}">Abbrechen</button>` : ""}
+        <button class="b primary" data-act="run" data-name="${n}" ${off}>Jetzt synchronisieren</button>${force}${more}</div></div>`;
+  }).join("") + `</div>`;
 }
 
 let SCHED_PAUSED = false;
+const shortPath = p => { const parts = p.split("/"); return p.length <= 44 || parts.length < 4 ? p : "…/" + parts.slice(-2).join("/"); };
 function render(s) {
   SCHED_PAUSED = s.paused;
   $("ver").textContent = "v" + s.version;
@@ -300,25 +436,28 @@ function render(s) {
   patch($("schedctl"), s.paused
     ? `<span class="badge warn">Automatische Läufe angehalten</span> <button class="b" data-act="resume">Fortsetzen</button>`
     : `<button class="b" data-act="pause">Automatische Läufe anhalten</button>`);
-  patch($("channels"), (s.channels.length ? s.channels.map(c =>
-      `<span class="badge idle">${esc(c.name)}</span> <span class="sub">${esc(eventsLabel(c.events))}</span><br>`).join("") :
+  patch($("channels"), `<div class="list">` + (s.channels.length ? s.channels.map(c =>
+      `<div class="chan"><b>${esc(c.name)}</b><span class="sub">${esc(eventsLabel(c.events))}</span></div>`).join("") :
       `<div class="sub">Kein Kanal eingerichtet – ohne Kanal erfährst du nur hier im Dashboard von Problemen.</div>`) +
-    `<div class="row"><button class="b" data-act="notify-test" ${s.channels.length ? "" : "disabled"}>Testnachricht senden</button></div>`);
-  patch($("runs"), `<table><tr><th>Start</th><th>Job</th><th>Status</th><th>Ergebnis</th></tr>${s.runs.map(r =>
-    `<tr><td class="num">${fmtTime(r.started)}</td><td>${esc(r.job)}${r.dry_run ? ' <span class="sub">(Testlauf)</span>' : ""}</td>
-     <td>${badge(RUN, r.status)}</td><td>${esc(statsLine(r.stats))}${r.dry_run ? planDetails(r.stats) : ""}${r.error ? `<div class="detail">${esc(r.error)}</div>` : ""}</td></tr>`).join("")}</table>`);
-  patch($("events"), `<table><tr><th>Zeit</th><th>Bereich</th><th>Meldung</th></tr>${s.events.map(e =>
-    `<tr><td class="num">${fmtTime(e.ts)}</td><td>${esc(e.scope)}</td>
-     <td ${e.level === "error" ? 'style="color:var(--bad)"' : ""}>${esc(e.message)}</td></tr>`).join("")}</table>`);
+    `<div><button class="b" data-act="notify-test" ${s.channels.length ? "" : "disabled"}>Testnachricht senden</button></div></div>`);
+  patch($("runs"), s.runs.length ? `<div class="runs plain">${s.runs.map(r =>
+    `<div class="run"><div class="when">${fmtTime(r.started)}</div><div>${esc(r.job)}${r.dry_run ? ' <span class="sub">(Testlauf)</span>' : ""}</div>
+     <div>${badge(RUN, r.status)}</div><div class="what sub">${esc(statsLine(r.stats))}${r.dry_run ? planDetails(r.stats) : ""}${r.error ? `<div class="detail" style="margin-top:2px">${esc(r.error)}</div>` : ""}</div></div>`).join("")}</div>`
+    : `<div class="empty">Noch keine Läufe.</div>`);
+  patch($("events"), s.events.length ? `<div class="runs plain">${s.events.map(e =>
+    `<div class="event"><div class="when sub">${fmtTime(e.ts)}</div><div class="sub">${esc(e.scope)}</div>
+     <div class="what${e.level === "error" ? " bad" : ""}">${esc(e.message)}</div></div>`).join("")}</div>`
+    : `<div class="empty">Keine Ereignisse.</div>`);
 }
 
 // --- history: one tile per day, coloured by how the day ended; a click shows the day's runs ---
 // Bars of "files per day" said little: one large day flattened all others, and a day
 // without a run looked like a day with nothing new.
-let historyData = null, histSel = null;
+let historyData = null, histSel = null, histDays = 30;
 const short = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".", ",") + "M" : n >= 1000 ? Math.round(n / 1000) + "k" : n ? String(n) : "";
 const fmtSpan = (a, b) => { if (!a || !b) return ""; const m = Math.round((new Date(b) - new Date(a)) / 60000);
   return m < 1 ? "unter 1 min" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 function drawHistory() {
   const box = $("history"), h = historyData;
   if (!h) return;
@@ -332,27 +471,45 @@ function drawHistory() {
              caught: !!last && !bad(last) && runs.some(bad) }; });
   if (!histSel || !days.some(d => d.date === histSel)) histSel = days[days.length - 1].date;
   const label = d => new Date(d.date).toLocaleDateString("de-DE");
-  box.innerHTML = `<div class="strip" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))">` + days.map(d =>
-    `<button class="day ${d.last ? (RUN[d.last.status] || ["idle"])[0] : ""}${d.caught ? " caught" : ""}${d.date === histSel ? " on" : ""}" data-day="${d.date}"
-      title="${esc(label(d) + ": " + (d.runs.length ? `${d.files} Dateien, ${d.runs.length} ${d.runs.length > 1 ? "Läufe" : "Lauf"}` + (d.failed ? `, ${d.failed} fehlgeschlagen` : "") : "kein Lauf"))}">${short(d.files)}</button>`).join("") +
-    `</div><div class="axis" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))">${days.map((d, i) => i % 5 === 0 || i === days.length - 1
-      ? `<span style="grid-column:${i + 1}${i === days.length - 1 ? ";justify-self:end" : ""}">${d.date.slice(8)}.${d.date.slice(5, 7)}.</span>` : "").join("")}</div>`;
+  const tile = d => `<button class="day ${d.last ? (RUN[d.last.status] || ["idle"])[0] : "none"}${d.caught ? " caught" : ""}${d.date === histSel ? " on" : ""}" data-day="${d.date}"
+      title="${esc(label(d) + ": " + (d.runs.length ? `${d.files} Dateien, ${d.runs.length} ${d.runs.length > 1 ? "Läufe" : "Lauf"}` + (d.failed ? `, ${d.failed} fehlgeschlagen` : "") : "kein Lauf"))}">${short(d.files)}</button>`;
+  if (days.length <= 31) {
+    box.innerHTML = `<div class="strip" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))">${days.map(tile).join("")}</div>
+      <div class="axis" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))">${days.map((d, i) => i % 5 === 0 || i === days.length - 1
+        ? `<span style="grid-column:${i + 1}${i === days.length - 1 ? ";justify-self:end" : ""}">${d.date.slice(8)}.${d.date.slice(5, 7)}.</span>` : "").join("")}</div>
+      <div class="range">${label(days[0])} bis ${label(days[days.length - 1])}</div>`;
+  } else {
+    // a calendar: weeks as columns, Monday on top; the first week is padded so weekdays line up
+    const lead = (new Date(days[0].date).getDay() + 6) % 7, weeks = Math.ceil((lead + days.length) / 7);
+    const size = `grid-auto-columns:minmax(0,${days.length > 120 ? 16 : 26}px)`;
+    const months = Array.from({length: weeks}, (_, w) => { const d = days[Math.max(0, w * 7 - lead)], first = days[Math.min(days.length - 1, w * 7 - lead + 6)];
+      return first && +first.date.slice(8) <= 7 ? `<span style="grid-column:${w + 1}">${MONTHS[+first.date.slice(5, 7) - 1]}</span>` : ""; });
+    box.innerHTML = `<div class="cal" style="${size}">${`<span class="day gap"></span>`.repeat(lead)}${days.map(tile).join("")}</div>
+      <div class="axis" style="grid-template-columns:repeat(${weeks},minmax(0,${days.length > 120 ? 16 : 26}px))">${months.join("")}</div>`;
+  }
+  const used = new Set(days.map(d => d.last ? (RUN[d.last.status] || ["idle"])[0] : "none"));
+  const key = (cls, text) => used.has(cls) ? `<span><i class="badge ${cls}" style="padding:0"></i>${text}</span>` : "";
+  $("histlegend").innerHTML = `<span>Farbe: letzter Lauf des Tages</span>` + key("ok", "erfolgreich") + key("warn", "teilweise") + key("bad", "fehlgeschlagen") +
+    key("idle", "abgebrochen") + `<span><i class="none"></i>kein Lauf</span>` +
+    (days.some(d => d.caught) ? `<span><i class="dot"></i>früherer Lauf des Tages fehlgeschlagen</span>` : "") +
+    (days.length <= 31 ? `<span>Zahl: übertragene Dateien</span>` : "");
   const tot = days.reduce((a, d) => a + d.files, 0), runs = days.reduce((a, d) => a + d.runs.length, 0), fails = days.reduce((a, d) => a + d.failed, 0);
-  const key = (cls, text) => `<span class="badge ${cls}" style="margin-left:8px">${text}</span>`;
-  $("histsum").innerHTML = esc(`${tot} Dateien, ${fmtBytes(days.reduce((a, d) => a + d.bytes, 0))}, ${runs} Läufe` + (fails ? `, ${fails} fehlgeschlagen` : "")) +
-    ` · Farbe: letzter Lauf des Tages` + key("ok", "erfolgreich") + key("warn", "teilweise") + key("bad", "fehlgeschlagen") +
-    (days.some(d => d.caught) ? ` · Punkt: Fehlschlag, später aufgeholt` : "");
+  $("histsum").textContent = `${tot.toLocaleString("de-DE")} Dateien, ${fmtBytes(days.reduce((a, d) => a + d.bytes, 0))} in ${runs} Läufen` + (fails ? `, davon ${fails} fehlgeschlagen` : "");
   const d = days.find(x => x.date === histSel);
   $("histday").innerHTML = `<b>${esc(label(d))}</b> <span class="sub">` + (d.runs.length
     ? `${d.files} Dateien, ${fmtBytes(d.bytes)} in ${d.runs.length} ${d.runs.length > 1 ? "Läufen" : "Lauf"}</span>
-       <div class="scroll"><table><tr><th>Start</th><th>Dauer</th><th>Job</th><th>Status</th><th>Ergebnis</th></tr>${d.runs.map(r =>
-         `<tr><td class="num">${new Date(r.started).toLocaleTimeString("de-DE", {timeStyle: "short"})}</td><td class="num">${fmtSpan(r.started, r.finished)}</td>
-          <td>${esc(r.job)}</td><td>${badge(RUN, r.status)}</td><td>${esc(statsLine(r.stats))}${r.error ? `<div class="detail">${esc(r.error)}</div>` : ""}</td></tr>`).join("")}</table></div>`
+       <div class="runs">${d.runs.map(r =>
+         `<div class="run"><div class="when">${new Date(r.started).toLocaleTimeString("de-DE", {timeStyle: "short"})} <span class="sub">· ${fmtSpan(r.started, r.finished)}</span></div>
+          <div>${esc(r.job)}</div><div>${badge(RUN, r.status)}</div>
+          <div class="what sub">${esc(statsLine(r.stats))}${r.error ? `<div class="detail" style="margin-top:2px">${esc(r.error)}</div>` : ""}</div></div>`).join("")}</div>`
     : `kein Lauf an diesem Tag</span>`);
 }
-async function refreshHistory() { try { const h = await api("/api/history?days=30"); if (JSON.stringify(h) !== JSON.stringify(historyData)) { historyData = h; drawHistory(); } } catch (e) {} }
+async function refreshHistory() { try { const h = await api("/api/history?days=" + histDays); if (JSON.stringify(h) !== JSON.stringify(historyData)) { historyData = h; drawHistory(); } } catch (e) {} }
 $("histjob").addEventListener("change", drawHistory);
 $("history").addEventListener("click", ev => { const day = ev.target.closest("[data-day]"); if (day) { histSel = day.dataset.day; drawHistory(); } });
+$("histrange").addEventListener("click", ev => { const b = ev.target.closest("[data-days]"); if (!b) return;
+  histDays = +b.dataset.days; histSel = null;
+  $("histrange").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); refreshHistory(); });
 
 async function refresh() {
   try { render(await api("/api/status")); }
@@ -387,10 +544,10 @@ const CHANNEL_FIELDS = {
 const NEW = {
   accounts: () => ({ name: "", apple_id: "", provider: "pyicloud", password_file: null, china_mainland: false,
     interval_minutes: 360, daily_at: null, notify: EVENT_LABELS.slice(0, 8).map(e => e[0]) }),
-  photos: () => ({ name: "", account: "", target: "", interval_minutes: null, enabled: true, live_photo_mov_name: "original",
+  photos: () => ({ name: "", account: "", target: "", interval_minutes: null, daily_at: null, enabled: true, live_photo_mov_name: "original",
     library: null, albums: [], folder_template: "{year}/{month}", include_videos: true, live_photo_videos: true, recent: null, full_every_days: null,
     redownload_missing: false, versions: ["adjusted"], on_remote_delete: "keep", max_delete_percent: 10, max_delete_count: 50, one_visible_file: true }),
-  drive: () => ({ name: "", account: "", target: "", interval_minutes: null, enabled: true,
+  drive: () => ({ name: "", account: "", target: "", interval_minutes: null, daily_at: null, enabled: true,
     remote_path: "/", ignore: [".DS_Store", "*.tmp"], on_remote_delete: "trash", max_delete_percent: 10, max_delete_count: 50 }),
   notifications: () => ({ type: "email", name: null, events: ["*"], port: 587, starttls: true }),
 };
@@ -430,47 +587,61 @@ function renderForm() {
     const again = [...box.querySelectorAll("[data-path]")].find(e => e.dataset.path === focus[0] && e.dataset.kind === focus[1] && e.dataset.val === focus[2]);
     if (again) again.focus();
   }
+  syncSaveBar();
 }
 
 const section = (title, sub, body) => `<div class="fgroup"><h3>${esc(title)}</h3>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}${body}</div>`;
 const card = body => `<div class="item"><div class="fields">${body}</div></div>`;
-const jobCard = (list, i, title, body) => `<div class="item"><div class="head"><span>${esc(title)}</span>
-  <button class="b" data-del="${list}.${i}">Entfernen</button></div><div class="fields">${body}</div></div>`;
+// "aktiv" switches the whole job, so it sits in the card's head and not among its settings
+const jobCard = (list, i, title, body, active = false) => `<div class="item"><div class="head"><span>${esc(title)}</span>
+  ${active ? fCheck(`${list}.${i}.enabled`, "aktiv") : ""}<button class="b" data-del="${list}.${i}">Entfernen</button></div><div class="fields">${body}</div></div>`;
+const group = (title, note) => `<div class="grp">${esc(title)}${hint(note)}</div>`;
 const deleteFields = (P, j) => j.on_remote_delete !== "keep"
   ? fNum(`${P}.max_delete_count`, "Löschbremse: höchstens Dateien pro Lauf") + fNum(`${P}.max_delete_percent`, "Löschbremse: höchstens Prozent") : "";
-const ownSchedule = P => fNum(`${P}.interval_minutes`, "Eigener Zeitplan in Minuten", { nullable: true, min: 1, h: "leer = wie das Konto" });
+const ownSchedule = (P, j) => { const mode = j.daily_at != null ? "daily" : j.interval_minutes != null ? "interval" : "account";
+  return fSelect(`${P}.__jsched`, "Wann synchronisieren", [["account", "wie das Konto"], ["interval", "in festen Abständen"],
+      ["daily", "einmal täglich zu einer Uhrzeit"]], { kind: "jsched", value: mode }) +
+    (mode === "interval" ? fPreset(`${P}.interval_minutes`, "Abstand", INTERVALS, { number: true, customLabel: "Abstand in Minuten" }) : "") +
+    (mode === "daily" ? `<label>Uhrzeit<input type="time" data-path="${P}.daily_at" data-kind="text" value="${esc(j.daily_at)}"></label>` : ""); };
 
 function photoJob(p, i) {
   const P = `photos.${i}`, scope = photoScope(p), whole = scope === "all";
   return jobCard("photos", i, p.name || "Neuer Foto-Job",
+    group("Ziel") +
     fText(`${P}.name`, "Name des Jobs") + fText(`${P}.target`, "Zielordner auf dem NAS", { ph: "/volume1/icloud-harbor/Fotos" }) +
     fPreset(`${P}.folder_template`, "Ordnerstruktur", [["{year}/{month}", "Jahr / Monat"], ["{year}/{month}/{day}", "Jahr / Monat / Tag"],
       ["{year}", "Jahr"], ["{album}", "Album"], ["", "alles in einen Ordner"]], { customLabel: "Vorlage", h: "{year} {month} {day} {album}" }) +
+    group("Umfang") +
     fSelect(`${P}.__scope`, "Umfang", [["all", "gesamte Mediathek"], ["recent", "nur die zuletzt hinzugefügten"], ["albums", "bestimmte Alben"]], { kind: "scope", value: scope }) +
     (scope === "recent" ? fNum(`${P}.recent`, "Anzahl der neuesten Aufnahmen", { min: 1 }) +
       fNum(`${P}.full_every_days`, "Vollständiger Abgleich alle … Tage", { min: 1, nullable: true,
         h: "leer = nie von selbst. Nur der vollständige Abgleich bemerkt Bearbeitungen und Datumsänderungen älterer Aufnahmen." }) : "") +
     (scope === "albums" ? fList(`${P}.albums`, "Alben", { ph: "Urlaub, Familie" }) : "") +
     (p.one_visible_file
-      ? `<div class="fld wide">Bearbeitete Fotos und Videos` + hint("Geladen wird immer die Fassung, die die Fotos-App zeigt: die Bearbeitung, sonst das Original. Zusätzlich Geladenes liegt daneben mit der Endung .original und wird von Synology Photos nicht angezeigt.") + `<div class="checks">` +
+      ? group("Was geladen wird", "Geladen wird immer die Fassung, die die Fotos-App zeigt: die Bearbeitung, sonst das Original. Zusätzlich Geladenes liegt daneben mit der Endung .original und wird von Synology Photos nicht angezeigt.") +
           fCheck(`${P}.__keep_orig`, "Originale bearbeiteter Aufnahmen zusätzlich laden (versteckt)", { d: (p.versions || []).includes("original") }) +
-          fCheck(`${P}.__keep_raw`, "RAW-Zweitbilder zusätzlich laden (versteckt)", { d: (p.versions || []).includes("alternative") }) + `</div></div>`
-      : fMulti(`${P}.versions`, "Welche Fassungen laden (nebeneinander wie bei icloudpd; Ablage nur in der YAML-Ansicht änderbar)",
+          fCheck(`${P}.__keep_raw`, "RAW-Zweitbilder zusätzlich laden (versteckt)", { d: (p.versions || []).includes("alternative") })
+      : group("Was geladen wird") + fMulti(`${P}.versions`, "Welche Fassungen laden (nebeneinander wie bei icloudpd; Ablage nur in der YAML-Ansicht änderbar)",
           [["original", "Original"], ["adjusted", "bearbeitete Fassung (sonst Original)"], ["alternative", "zweites Bild von RAW+JPEG"]])) +
     fCheck(`${P}.include_videos`, "Videos laden") + fCheck(`${P}.live_photo_videos`, "Video von Live Photos laden (MOV)") +
     (p.live_photo_videos && p.one_visible_file === false ? fSelect(`${P}.live_photo_mov_name`, "Name des Live-Photo-Videos", [["original", "IMG_1234.MOV"], ["suffix", "IMG_1234_HEVC.MOV (wie icloudpd)"]]) : "") +
+    group("Löschungen") +
     fSelect(`${P}.on_remote_delete`, "Wenn ein Foto in iCloud gelöscht wird", ON_DELETE, { off: !whole,
       h: whole ? "" : "nur wählbar, wenn der Job die gesamte Mediathek umfasst" }) + (whole ? deleteFields(P, p) : "") +
-    fCheck(`${P}.redownload_missing`, "auf dem NAS gelöschte Dateien erneut laden") + ownSchedule(P) + fCheck(`${P}.enabled`, "Job aktiv"));
+    fCheck(`${P}.redownload_missing`, "auf dem NAS gelöschte Dateien erneut laden") +
+    group("Zeitplan") + ownSchedule(P, p), true);
 }
 function driveJob(j, i) {
   const D = `drive.${i}`;
   return jobCard("drive", i, j.name || "Neuer Datei-Job",
+    group("Ziel") +
     fText(`${D}.name`, "Name des Jobs") + fText(`${D}.target`, "Zielordner auf dem NAS", { ph: "/volume1/icloud-harbor/Drive" }) +
+    group("Umfang") +
     fText(`${D}.remote_path`, "Ordner in iCloud Drive", { h: "/ = alles" }) +
-    fSelect(`${D}.on_remote_delete`, "Wenn eine Datei in iCloud gelöscht wird", ON_DELETE) + deleteFields(D, j) +
     fList(`${D}.ignore`, "Nicht synchronisieren", { ph: ".DS_Store, *.tmp, Ordner/**", h: "Muster wie bei rclone --exclude, mit Komma getrennt" }) +
-    ownSchedule(D) + fCheck(`${D}.enabled`, "Job aktiv"));
+    group("Löschungen") +
+    fSelect(`${D}.on_remote_delete`, "Wenn eine Datei in iCloud gelöscht wird", ON_DELETE) + deleteFields(D, j) +
+    group("Zeitplan") + ownSchedule(D, j), true);
 }
 
 function accountTab(a, i) {
@@ -521,6 +692,14 @@ function drawForm() {
   const tabs = f.accounts.map((a, i) => `<button data-ctab="${i}" class="${cfg.tab === i ? "on" : ""}">${esc(a.name || "Neues Konto")}</button>`).join("") +
     `<button data-add="accounts">+ Konto</button><button data-ctab="global" class="${cfg.tab === "global" ? "on" : ""}">Kanäle und Überwachung</button>`;
   box.innerHTML = `<div class="ctabs">${tabs}</div>` + (cfg.tab === "global" ? globalTab() : accountTab(f.accounts[cfg.tab], cfg.tab));
+  // Switches that follow one another form a block as wide as its longest label, so each
+  // switch sits right after its text instead of at a distance the page's grid dictates.
+  box.querySelectorAll(".fields").forEach(fields => { let block = null;
+    for (const el of [...fields.children]) {
+      if (!el.matches("label.chk")) { block = null; continue; }
+      if (!block) { block = document.createElement("div"); block.className = "switches"; fields.insertBefore(block, el); }
+      block.appendChild(el);
+    } });
 }
 
 function formInput(el, rerender) {
@@ -536,6 +715,9 @@ function formInput(el, rerender) {
   } else if (kind === "textnull") fset(path, el.value.trim() || null);
   else if (kind === "number") { if (el.value !== "") fset(path, Number(el.value)); }
   else if (kind === "numnull") fset(path, el.value === "" ? null : Number(el.value));
+  else if (kind === "jsched") { const j = cfg.form[list][idx];
+    j.interval_minutes = el.value === "interval" ? (j.interval_minutes || 360) : null;
+    j.daily_at = el.value === "daily" ? (j.daily_at || "02:00") : null; }
   else if (kind === "sched") { const a = cfg.form.accounts[idx]; a.daily_at = el.value === "daily" ? (a.daily_at || "02:00") : null; }
   else if (kind === "list") fset(path, el.value.split(",").map(v => v.trim()).filter(Boolean));
   else if (kind === "select") fset(path, el.value);
@@ -571,15 +753,22 @@ function formInput(el, rerender) {
 }
 
 function showMode() {
-  document.querySelectorAll(".seg button").forEach(b => b.classList.toggle("on", b.dataset.mode === cfg.mode));
+  document.querySelectorAll(".seg button[data-mode]").forEach(b => b.classList.toggle("on", b.dataset.mode === cfg.mode));
   $("cfgform").classList.toggle("hidden", cfg.mode !== "form");
   $("cfgyaml").classList.toggle("hidden", cfg.mode !== "yaml");
+  syncSaveBar();
+}
+// saving and discarding are only offered while the draft differs from what was loaded
+function syncSaveBar() {
+  $("cfgsave").disabled = $("cfgdiscard").disabled = cfg.mode === "form" ? JSON.stringify(cfg.form) === JSON.stringify(cfg.saved)
+                                                 : !cfg.textDirty && $("cfgtext").value === cfg.textBase;
 }
 function cfgError(msg) { $("cfgerr").textContent = msg || ""; $("cfgerr").classList.toggle("hidden", !msg); }
 async function setMode(mode) {
   if (mode === cfg.mode) return;
   try {
-    if (mode === "yaml") $("cfgtext").value = (await api("/api/config/to-text", { form: cfg.form })).text;
+    if (mode === "yaml") { cfg.textDirty = JSON.stringify(cfg.form) !== JSON.stringify(cfg.saved);
+      cfg.textBase = $("cfgtext").value = (await api("/api/config/to-text", { form: cfg.form })).text; }
     else { cfg.form = (await api("/api/config/to-form", { text: $("cfgtext").value })).form; cfg.custom.clear(); renderForm(); }
     cfg.mode = mode; cfgError(""); showMode();
   } catch (e) { cfgError(e.message); toast("Die Ansicht lässt sich erst wechseln, wenn die Konfiguration gültig ist.", true); }
@@ -587,9 +776,35 @@ async function setMode(mode) {
 async function loadConfig() {
   const c = await api("/api/config");
   $("cfgpath").textContent = c.path; $("cfgtext").value = c.text; $("cfgexample").textContent = c.example;
-  cfg.form = c.form; cfg.custom.clear(); cfgError("");
+  cfg.form = c.form; cfg.saved = c.form && JSON.parse(JSON.stringify(c.form)); cfg.custom.clear(); cfgError("");
+  cfg.textBase = c.text; cfg.textDirty = false;
   if (!c.form) { cfg.mode = "yaml"; cfgError("Diese Datei lässt sich nur in der erweiterten Ansicht bearbeiten: " + c.form_error); }
   renderForm(); showMode();
+}
+
+// What a changed configuration does beyond the obvious, in words. Empty for ordinary changes.
+function farReaching(old, neu) {
+  const out = [], has = (l, n) => l.some(x => x.name === n);
+  const goneAccounts = old.accounts.filter(a => !has(neu.accounts, a.name)).map(a => a.name);
+  for (const a of goneAccounts) out.push(`Konto „${a}“ wird mit seinen Jobs entfernt. Geladene Dateien bleiben auf dem NAS.`);
+  for (const [kind, word] of [["photos", "Foto-Job"], ["drive", "Datei-Job"]]) {
+    const added = neu[kind].filter(n => !has(old[kind], n.name));
+    for (const j of old[kind].filter(j => !has(neu[kind], j.name) && !goneAccounts.includes(j.account))) {
+      const renamed = added.find(n => n.target === j.target && n.account === j.account);
+      out.push(renamed ? `${word} „${j.name}“ heißt jetzt „${renamed.name}“. Unter dem neuen Namen beginnt er neu und ordnet die vorhandenen Dateien beim nächsten Lauf wieder zu.`
+                       : `${word} „${j.name}“ wird entfernt. Geladene Dateien bleiben auf dem NAS.`);
+    }
+    for (const n of neu[kind]) {
+      const j = old[kind].find(x => x.name === n.name);
+      const del = { trash: "verschiebt künftig in den Papierkorb, was in iCloud gelöscht wurde", delete: "löscht künftig auf dem NAS, was in iCloud gelöscht wurde" }[n.on_remote_delete];
+      if (del && (!j || j.on_remote_delete !== n.on_remote_delete)) out.push(`${word} „${n.name}“ ${del}.`);
+      if (j && j.target !== n.target) out.push(`${word} „${n.name}“ bekommt einen neuen Zielordner. Bereits geladene Dateien bleiben im alten Ordner; nur Neues landet im neuen.`);
+      if (n.redownload_missing && !(j && j.redownload_missing)) out.push(`${word} „${n.name}“ lädt wieder, was auf dem NAS gelöscht wurde.`);
+    }
+  }
+  const lost = old.notifications.length - neu.notifications.length;
+  if (lost > 0) out.push(lost === 1 ? "Ein Benachrichtigungskanal wird entfernt." : `${lost} Benachrichtigungskanäle werden entfernt.`);
+  return out;
 }
 
 const acct = name => "/api/accounts/" + encodeURIComponent(name);
@@ -598,7 +813,7 @@ const ACTIONS = {
   async login(name) { const pw = $("pw-" + name); await api(acct(name) + "/login", {password: pw && pw.value || null});
     if (pw) pw.value = ""; toast("Anmeldung gestartet – bitte den Code vom Apple-Gerät eingeben."); },
   async renew(name) {
-    if (!confirm("Die aktuelle Sitzung wird beendet und Apple fragt nach einem neuen Code. Die Sync-Jobs pausieren, bis du den Code eingegeben hast. Hast du ein Apple-Gerät zur Hand?")) return;
+    if (!await ask({ title: "Sitzung jetzt erneuern?", ok: "Erneuern", text: "Die aktuelle Sitzung wird beendet und Apple fragt nach einem neuen Code. Die Sync-Jobs pausieren, bis der Code eingegeben ist. Dafür muss ein Apple-Gerät zur Hand sein." })) return;
     await ACTIONS.login(name); },
   async code(name) { const c = $("code-" + name); await api(acct(name) + "/2fa", {code: c.value}); c.value = ""; toast("Konto ist angemeldet."); },
   async check(name) { await api(acct(name) + "/check", {}); toast("Sitzung geprüft."); },
@@ -608,18 +823,22 @@ const ACTIONS = {
   async "run-dry"(name) { await api(job(name), {dry_run: true}); toast("Testlauf gestartet – es wird nichts verändert."); },
   async pause() { await api("/api/scheduler", {paused: true}); toast("Angehalten: Jobs starten nur noch von Hand. Bereits laufende Jobs laufen weiter."); },
   async resume() { await api("/api/scheduler", {paused: false}); toast("Automatische Läufe laufen wieder nach Zeitplan."); },
-  async "events-clear"() { if (!confirm("Alle Ereignisse aus dem Protokoll entfernen? Läufe und Verlauf bleiben erhalten.")) return;
+  async "events-clear"() { if (!await ask({ title: "Protokoll leeren?", ok: "Leeren", danger: true, text: "Alle Ereignisse werden entfernt. Läufe und Verlauf bleiben erhalten." })) return;
     await api("/api/events/clear", {}); toast("Protokoll geleert."); },
-  async "history-clear"() { if (!confirm("Verlauf und Liste der Läufe leeren? Der jeweils letzte Lauf eines Jobs bleibt stehen, weil Zeitplan und Überwachung ihn brauchen. Das Ereignisprotokoll bleibt erhalten.")) return;
+  async "history-clear"() { if (!await ask({ title: "Verlauf löschen?", ok: "Löschen", danger: true, text: "Verlauf und Liste der Läufe werden geleert. Der jeweils letzte Lauf eines Jobs bleibt stehen, weil Zeitplan und Überwachung ihn brauchen. Das Ereignisprotokoll bleibt erhalten." })) return;
     await api("/api/history/clear", {}); await refreshHistory(); toast("Verlauf gelöscht."); },
   async cancel(name) { await api("/api/jobs/" + encodeURIComponent(name) + "/cancel", {}); toast("Wird abgebrochen – der Job endet nach der Datei, an der er gerade arbeitet."); },
   async "run-force"(name) {
-    if (!confirm("Alle in iCloud fehlenden Dateien dieses Jobs entfernen (je nach Job-Einstellung Papierkorb oder Löschen)?")) return;
+    if (!await ask({ title: "Löschungen erlauben?", ok: "Erlauben", danger: true, text: "Alle Dateien dieses Jobs, die in iCloud fehlen, werden entfernt – je nach Einstellung des Jobs in den Papierkorb verschoben oder gelöscht." })) return;
     await api(job(name), {allow_deletes: true}); toast("Sync mit erlaubten Löschungen gestartet."); },
   async "notify-test"() { const r = await api("/api/notify/test", {});
     const bad = r.deliveries.filter(d => !d.ok);
     toast(r.deliveries.map(d => `${d.channel}: ${d.ok ? "gesendet" : "Fehler – " + d.error}`).join("\n"), bad.length > 0); },
   async "cfg-save"() {
+    let form = cfg.form;
+    if (cfg.mode !== "form") { try { form = (await api("/api/config/to-form", { text: $("cfgtext").value })).form; } catch (e) { form = null; } }  // invalid text: saving reports it
+    const far = form && cfg.saved ? farReaching(cfg.saved, form) : [];
+    if (far.length && !await ask({ title: "Änderungen mit größerer Wirkung", ok: "Speichern", text: "Mit dem Speichern wird sofort aktiv:", list: far })) return;
     try { await api("/api/config", cfg.mode === "form" ? {form: cfg.form} : {text: $("cfgtext").value});
       const mode = cfg.mode; await loadConfig(); if (cfg.form) { cfg.mode = mode; showMode(); }
       toast("Konfiguration gespeichert und aktiv."); }
@@ -628,6 +847,7 @@ const ACTIONS = {
 };
 
 document.addEventListener("click", async ev => {
+  document.querySelectorAll("details.menu[open]").forEach(m => { if (!m.querySelector("summary").contains(ev.target)) m.open = false; });
   const tab = ev.target.closest("[data-tab]");
   if (tab) {
     document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b === tab));
@@ -648,7 +868,7 @@ document.addEventListener("click", async ev => {
     cfg.form[addjob.dataset.addjob].push(job); renderForm(); return; }
   const delacct = ev.target.closest("[data-delacct]");
   if (delacct) { const i = +delacct.dataset.delacct, name = cfg.form.accounts[i].name;
-    if (!confirm("Konto und seine Jobs aus der Konfiguration entfernen? Bereits geladene Dateien bleiben auf dem NAS.")) return;
+    if (!await ask({ title: `Konto „${name || "ohne Namen"}“ entfernen?`, ok: "Entfernen", danger: true, text: "Das Konto und seine Jobs verschwinden aus der Konfiguration, sobald gespeichert wird. Bereits geladene Dateien bleiben auf dem NAS." })) return;
     cfg.form.photos = cfg.form.photos.filter(j => j.account !== name); cfg.form.drive = cfg.form.drive.filter(j => j.account !== name);
     cfg.form.accounts.splice(i, 1); cfg.tab = 0; renderForm(); return; }
   const del = ev.target.closest("[data-del]");
@@ -658,7 +878,7 @@ document.addEventListener("click", async ev => {
   btn.disabled = true;
   try { await ACTIONS[btn.dataset.act](btn.dataset.name); }
   catch (e) { toast(e.message, true); }
-  finally { btn.disabled = false; refresh(); }
+  finally { btn.disabled = false; syncSaveBar(); refresh(); }
 });
 // text fields update the draft while typing; everything else also redraws (fields may appear or vanish)
 const TYPED = ["text", "textnull", "number", "numnull", "list"];
@@ -669,6 +889,8 @@ $("cfgform").addEventListener("change", ev => {
     setTimeout(renderForm, 250);  // titles and account lists follow; delayed so a click that ended the edit still lands
   } else formInput(ev.target, true);
 });
+$("tab-config").addEventListener("input", syncSaveBar);
+$("tab-config").addEventListener("change", syncSaveBar);
 document.addEventListener("keydown", ev => {
   if (ev.key !== "Enter" || ev.target.tagName !== "INPUT") return;
   const row = ev.target.closest(".row");

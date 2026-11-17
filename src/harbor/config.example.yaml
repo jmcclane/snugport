@@ -27,6 +27,7 @@ photos:
     target: /volume1/icloud-harbor/Fotos
     folder_template: "{year}/{month}"   # auch {day} und {album}
     # interval_minutes: 60         # eigener Zeitplan nur fuer diesen Job
+    # daily_at: "04:15"            # ... oder eigene Uhrzeit (nicht beides)
     # albums: [Urlaub]             # leer = gesamte Mediathek
     # include_videos: true
     # live_photo_videos: true

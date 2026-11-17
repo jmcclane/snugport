@@ -447,15 +447,74 @@ def test_daily_schedule_runs_once_a_day_at_the_given_local_time(tmp_path):
     assert (nxt.hour, nxt.minute) == (2, 30) and nxt.date() == (due + timedelta(days=1)).date()
 
 
-def test_failed_daily_run_is_retried_the_same_day(tmp_path):
+def test_a_failed_run_waits_for_the_next_regular_time(tmp_path):
+    """No retry of its own: the failure is reported, and the schedule stays what the settings say."""
     from conftest import Env
 
     env = Env(tmp_path, accounts=[{"name": "ben", "apple_id": "demo@example.com", "provider": "fake", "daily_at": "02:30"}])
     env.sign_in()
     env.provider.fail_downloads = True
+    assert env.svc.run_job("fotos")["status"] == "failed"
+    started = datetime.fromisoformat(env.state.last_run("fotos")["started"]).astimezone()
+    due = env.svc.next_due("fotos").astimezone()
+    assert (due.hour, due.minute) == (2, 30) and started < due <= started + timedelta(days=1)
+    env.clock.advance(minutes=45)
+    env.svc.tick()
+    assert [r["job"] for r in env.state.runs()].count("fotos") == 1  # not started again in between
+
+
+def test_a_failed_run_at_an_interval_is_not_brought_forward(tmp_path):
+    from conftest import Env
+
+    env = Env(tmp_path, accounts=[{"name": "ben", "apple_id": "demo@example.com", "provider": "fake", "interval_minutes": 120}])
+    env.sign_in()
+    env.provider.fail_downloads = True
     env.svc.run_job("fotos")
     started = datetime.fromisoformat(env.state.last_run("fotos")["started"])
-    assert env.svc.next_due("fotos") == started + timedelta(minutes=30)
+    assert env.svc.next_due("fotos") == started + timedelta(minutes=120)
+
+
+def test_a_job_can_have_a_time_of_day_of_its_own(tmp_path):
+    from conftest import Env
+
+    env = Env(tmp_path, accounts=[{"name": "ben", "apple_id": "demo@example.com", "provider": "fake", "interval_minutes": 120}],
+              drive=[{"name": "drive", "account": "ben", "target": str(tmp_path / "drive"), "daily_at": "04:15"}])
+    env.sign_in()
+    env.svc.tick()
+    jobs = {j["name"]: j["schedule"] for j in env.svc.status()["jobs"]}
+    assert jobs == {"fotos": "alle 2 h", "drive": "täglich um 04:15"}
+    due = env.svc.next_due("drive").astimezone()
+    assert (due.hour, due.minute) == (4, 15)
+    env.clock.now = due - timedelta(minutes=1)
+    env.svc.tick()
+    assert [r["job"] for r in env.state.runs()].count("drive") == 1
+    env.clock.now = due + timedelta(minutes=1)
+    env.svc.tick()
+    assert [r["job"] for r in env.state.runs()].count("drive") == 2
+
+
+def test_a_job_interval_overrides_the_time_of_day_of_its_account(tmp_path):
+    from conftest import Env
+
+    env = Env(tmp_path, accounts=[{"name": "ben", "apple_id": "demo@example.com", "provider": "fake", "daily_at": "02:30"}],
+              drive=[{"name": "drive", "account": "ben", "target": str(tmp_path / "drive"), "interval_minutes": 30}])
+    env.sign_in()
+    env.svc.run_job("drive")
+    started = datetime.fromisoformat(env.state.last_run("drive")["started"])
+    assert env.svc.status()["jobs"][1]["schedule"] == "alle 30 min" and env.svc.next_due("drive") == started + timedelta(minutes=30)
+
+
+def test_a_job_cannot_have_an_interval_and_a_time_of_day():
+    import pytest
+    from pydantic import ValidationError
+
+    from harbor.config import parse_config
+
+    base = "accounts:\n  - {name: a, apple_id: b}\ndrive:\n  - {name: d, account: a, target: /tmp/d, "
+    with pytest.raises(ValidationError, match="not both"):
+        parse_config(base + "interval_minutes: 30, daily_at: \"04:15\"}\n")
+    assert parse_config(base + "daily_at: 4:15}\n".replace("4:15", "04:15")).jobs[0].daily_at == "04:15"
+    assert parse_config(base + "daily_at: 13:15}\n").jobs[0].daily_at == "13:15"  # YAML's base-60 number
 
 
 def test_email_channel_sends_a_proper_message(tmp_path, monkeypatch):
