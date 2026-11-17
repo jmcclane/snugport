@@ -27,7 +27,10 @@ needed, and shows everything in a dashboard.
 - **Deletions are your choice** per job (`on_remote_delete`): `keep` (stays on the NAS; default
   for photos), `trash` (moves to `.harbor-trash/`; default for Drive) or `delete`. A **delete
   guard** stops runs that would remove an unusual amount.
-- **Changes in iCloud** to files already downloaded are detected and downloaded again.
+- **Changes in iCloud** to files already downloaded are detected and downloaded again. A
+  corrected capture date moves a photo's files to the matching folder.
+- **Short daily runs:** a photo job can look at the most recently added items only and still
+  go through the whole library every few days (`recent`, `full_every_days`).
 - **Several Apple accounts**, each with its own sign-in, schedule (interval or time of day),
   jobs, target folders and notification choices.
 - **Existing folders can be taken over:** files already present, for example from icloudpd or

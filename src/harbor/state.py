@@ -84,6 +84,9 @@ class State:
             cols = {r["name"] for r in self._db.execute("PRAGMA table_info(accounts)")}
             if "observed_lifetime_days" not in cols:  # added in 0.1.0
                 self._db.execute("ALTER TABLE accounts ADD COLUMN observed_lifetime_days INTEGER")
+            if "created" not in {r["name"] for r in self._db.execute("PRAGMA table_info(items)")}:
+                # The capture date an item was filed under; NULL for items stored before it was kept.
+                self._db.execute("ALTER TABLE items ADD COLUMN created TEXT")
             # A run still marked "running" belongs to a process that died.
             self._db.execute(
                 "UPDATE runs SET status='interrupted', finished=? WHERE status='running'", (iso(utcnow()),)
@@ -129,11 +132,27 @@ class State:
     def items(self, job: str) -> dict[str, dict[str, Any]]:
         return {r["key"]: r for r in self._all("SELECT * FROM items WHERE job=?", (job,))}
 
-    def put_item(self, job: str, key: str, etag: str, path: str, size: int) -> None:
+    def put_item(self, job: str, key: str, etag: str, path: str, size: int, created: str | None = None) -> None:
         self._exec(
-            "INSERT OR REPLACE INTO items (job, key, etag, path, size, updated) VALUES (?,?,?,?,?,?)",
-            (job, key, etag, path, size, iso(utcnow())),
+            "INSERT OR REPLACE INTO items (job, key, etag, path, size, updated, created) VALUES (?,?,?,?,?,?,?)",
+            (job, key, etag, path, size, iso(utcnow()), created),
         )
+
+    def asset_items(self, job: str, asset: str) -> list[dict[str, Any]]:
+        """All files of one photo asset: its own key and "<asset>:<kind>" (';' follows ':')."""
+        return self._all("SELECT * FROM items WHERE job=? AND (key=? OR (key > ? AND key < ?))",
+                         (job, asset, asset + ":", asset + ";"))
+
+    def move_item(self, job: str, key: str, path: str, created: str | None) -> None:
+        self._exec("UPDATE items SET path=?, created=? WHERE job=? AND key=?", (path, created, job, key))
+
+    def set_created(self, job: str, rows: list[tuple[str, str]]) -> None:
+        """Note the capture date of many items at once: (key, created)."""
+        if not rows:
+            return
+        with self._lock:
+            self._db.executemany("UPDATE items SET created=? WHERE job=? AND key=?", [(c, job, k) for k, c in rows])
+            self._db.commit()
 
     def delete_item(self, job: str, key: str) -> None:
         self._exec("DELETE FROM items WHERE job=? AND key=?", (job, key))

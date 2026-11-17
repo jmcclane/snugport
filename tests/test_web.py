@@ -371,6 +371,21 @@ def test_errors_shown_in_the_dashboard_are_also_in_the_service_log(client, rt, c
     assert client.get("/api/status").json()["accounts"][0]["login_error"] == "wrong password"
 
 
+def test_a_full_run_can_be_started_from_the_dashboard(client, rt):
+    sign_in(client)
+    job = rt.service.jobs["fotos"]
+    job.recent = 5
+    client.post("/api/jobs/fotos/run", json={}, headers=H)
+    wait_idle(rt)
+    j = client.get("/api/status").json()["jobs"][0]
+    assert (j["recent"], j["full_every_days"], j["last_full"], j["full_due"]) == (5, None, None, False)
+    assert j["last_run"]["stats"]["seen"] == 5
+    client.post("/api/jobs/fotos/run", json={"full": True}, headers=H)
+    wait_idle(rt)
+    j = client.get("/api/status").json()["jobs"][0]
+    assert j["last_run"]["stats"]["seen"] == 24 and j["last_run"]["stats"]["total"] == 24 and j["last_full"]
+
+
 # --- form view <-> YAML -----------------------------------------------------------
 from harbor.config import form_to_text, parse_config, text_to_form  # noqa: E402
 

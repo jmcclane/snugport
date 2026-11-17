@@ -36,6 +36,7 @@ class CodeBody(BaseModel):
 class RunBody(BaseModel):
     dry_run: bool = False
     allow_deletes: bool = False
+    full: bool = False  # photo job set to its newest assets: go through the whole library this once
 
 
 class PauseBody(BaseModel):
@@ -168,7 +169,7 @@ def create_app(rt: Runtime, run_scheduler: bool = True) -> FastAPI:
         if not svc.auth[svc.jobs[name].account].usable:
             raise HTTPException(409, "Konto ist nicht angemeldet - bitte zuerst die Anmeldung erneuern.")
         try:
-            svc.start_job(name, dry_run=body.dry_run, allow_deletes=body.allow_deletes)
+            svc.start_job(name, dry_run=body.dry_run, allow_deletes=body.allow_deletes, full=body.full)
         except JobBusy as exc:
             raise HTTPException(409, str(exc))
         return {"started": True}

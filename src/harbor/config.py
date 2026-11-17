@@ -96,6 +96,9 @@ class PhotosJob(_JobBase):
     include_videos: bool = True
     live_photo_videos: bool = True
     recent: int | None = Field(None, ge=1)  # only the N most recently added assets
+    # With ``recent``: go through the whole library every N days all the same. Only that
+    # notices edits and date changes of older photos. None = never.
+    full_every_days: int | None = Field(None, ge=1)
     redownload_missing: bool = False
     # original = as taken; adjusted = with edits applied (falls back to the original
     # for unedited photos); alternative = second file of a RAW+JPEG pair

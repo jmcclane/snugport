@@ -110,6 +110,10 @@ class Provider(Protocol):
         """Yield assets. The default order is whatever iCloud lists (in practice
         oldest first); ``newest_first`` yields the most recently added first."""
 
+    def count_photos(self, library: str | None, album: str | None) -> int | None:
+        """How many assets ``iter_photos`` is about to list, if iCloud says so cheaply.
+        Only used to show progress, so an estimate or None is fine."""
+
     def download_photo(self, photo: RemotePhoto, dest: Path, live_video: bool = False,
                        version: str = "original") -> None: ...
 

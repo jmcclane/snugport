@@ -195,6 +195,14 @@ class PyiCloudProvider:
         except Exception as exc:
             raise self._wrap(exc) from exc
 
+    def count_photos(self, library: str | None, album: str | None) -> int | None:
+        try:
+            photos = self.api.photos
+            lib = photos.libraries[library] if library else photos
+            return len(lib.albums[album] if album else lib.all)
+        except Exception:  # progress display only: never worth failing a run for
+            return None
+
     @staticmethod
     def _adjusted(a: Any, live_video: bool = False) -> dict[str, Any] | None:
         """The edited rendition. iCloud keeps it on the asset record (pyicloud

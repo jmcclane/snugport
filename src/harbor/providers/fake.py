@@ -114,6 +114,10 @@ class FakeProvider:
             if ids is None or p.id in ids:
                 yield p
 
+    def count_photos(self, library: str | None, album: str | None) -> int | None:
+        self._need_auth()
+        return len(self.albums.get(album, [])) if album else len(self.photos)
+
     def download_photo(self, photo: RemotePhoto, dest: Path, live_video: bool = False,
                        version: str = "original") -> None:
         self._need_auth()

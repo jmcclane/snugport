@@ -189,8 +189,8 @@ const planDetails = s => { const ex = s && s.plan_examples ? Object.entries(s.pl
   return ex.length ? `<details class="sub"><summary>${esc(planLine(s))} – Beispiele zeigen</summary>${ex.map(([k, list]) =>
     `<div><b>${esc(PLAN_KINDS[k] || k)}</b> (Stichprobe)<br>${[...list].sort().map(esc).join("<br>")}</div>`).join("")}</details>` : ""; };
 const statsLine = s => !s || s.seen === undefined ? "" :
-  `${s.downloaded} neu, ${s.updated} aktualisiert, ${s.adopted} übernommen, ${s.skipped} unverändert` +
-  (s.hidden ? `, ${s.hidden} Originale ausgeblendet` : "") + (s.trashed ? `, ${s.trashed} in Papierkorb` : "") + (s.deleted ? `, ${s.deleted} gelöscht` : "") + (s.failed ? `, ${s.failed} fehlgeschlagen` : "") +
+  `${s.downloaded} neu` + (s.updated ? `, ${s.updated} aktualisiert` : "") + (s.adopted ? `, ${s.adopted} übernommen` : "") + `, ${s.skipped} unverändert` +
+  (s.moved ? `, ${s.moved} verschoben` : "") + (s.hidden ? `, ${s.hidden} Originale ausgeblendet` : "") + (s.trashed ? `, ${s.trashed} in Papierkorb` : "") + (s.deleted ? `, ${s.deleted} gelöscht` : "") + (s.failed ? `, ${s.failed} fehlgeschlagen` : "") +
   (s.bytes ? ` · ${fmtBytes(s.bytes)}` : "");
 
 let toastTimer;
@@ -260,6 +260,12 @@ function jobsTable(jobs) {
     let st = queued ? `<span class="badge idle">Wartet auf anderen Job · ${mode}</span>` : j.running ? `<span class="badge ${j.running_dry ? "idle" : "warn"}">Läuft · ${mode}</span>` : r ? badge(RUN, r.status) : `<span class="badge idle">Noch nie gelaufen</span>`;
     if (j.blocked_by_auth && !j.running) st += ` <span class="badge bad">Wartet auf Anmeldung</span>`;
     if (!j.enabled) st += ` <span class="badge idle">Deaktiviert</span>`;
+    const p = j.progress, pct = j.running && p && p.total ? Math.min(100, Math.round(100 * p.seen / p.total)) : null;
+    const prog = pct === null ? "" : `<div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="sub">${p.seen} von ${p.total} Aufnahmen geprüft (${pct} %)${j.recent && p.full ? " · vollständiger Abgleich" : ""}</div>`;
+    const full = j.recent ? `<div class="sub">prüft die neuesten ${j.recent} · ` + (j.full_every_days
+      ? `alles alle ${j.full_every_days} Tage, zuletzt ${j.last_full ? fmtTime(j.last_full) : "noch nie"}${j.full_due ? " · nächster Lauf vollständig" : ""}`
+      : `vollständiger Abgleich nur von Hand, zuletzt ${j.last_full ? fmtTime(j.last_full) : "noch nie"}`) + `</div>` : "";
     const info = j.running ? statsLine(j.progress) : r ? `${fmtTime(r.finished || r.started)}${r.dry_run ? " (Testlauf)" : ""} · ${statsLine(r.stats)}` : "";
     const err = (!j.running || queued) && r && r.error ? `<div class="detail">${queued ? "Letzter Lauf: " : ""}${esc(r.error)}</div>` : "";
     const plan = j.running ? (j.progress && planLine(j.progress) ? `<div class="sub">${esc(planLine(j.progress))}</div>` : "") : r && r.dry_run ? planDetails(r.stats) : "";
@@ -267,12 +273,13 @@ function jobsTable(jobs) {
     const force = !j.running && r && r.status === "blocked" ?
       `<button class="b" data-act="run-force" data-name="${n}" ${off}>Löschungen erlauben</button>` : "";
     return `<tr><td><b>${n}</b><div class="sub">${j.kind === "photos" ? "Fotos" : "Drive"} · ${esc(j.account)}</div></td>
-      <td>${st}<div class="sub">${esc(info)}</div>${plan}${err}</td>
+      <td>${st}${prog}<div class="sub">${esc(info)}</div>${plan}${err}</td>
       <td class="num">${j.totals.count} Dateien<div class="sub">${fmtBytes(j.totals.bytes)}</div></td>
       <td><span class="sub">${esc(j.target)}</span><div class="sub">${esc(j.schedule)} · nächster Lauf ${j.blocked_by_auth || !j.enabled || SCHED_PAUSED ? "–" : fmtTime(j.next_due)}</div>
-        <div class="sub">letzter Erfolg: ${fmtTime(j.last_success)}</div></td>
+        <div class="sub">letzter Erfolg: ${fmtTime(j.last_success)}</div>${full}</td>
       <td><div class="row" style="margin:0"><button class="b primary" data-act="run" data-name="${n}" ${off}>Jetzt synchronisieren</button>
         <button class="b" data-act="run-dry" data-name="${n}" ${off}>Testlauf</button>${force}
+        ${j.recent ? `<button class="b" data-act="run-full" data-name="${n}" ${off}>Vollständig abgleichen</button>` : ""}
         ${j.running ? `<button class="b" data-act="cancel" data-name="${n}">Abbrechen</button>` : ""}</div></td></tr>`;
   }).join("");
   return `<table><tr><th>Job</th><th>Status</th><th>Bestand</th><th>Ziel und Zeitplan</th><th></th></tr>${rows}</table>`;
@@ -381,7 +388,7 @@ const NEW = {
   accounts: () => ({ name: "", apple_id: "", provider: "pyicloud", password_file: null, china_mainland: false,
     interval_minutes: 360, daily_at: null, notify: EVENT_LABELS.slice(0, 8).map(e => e[0]) }),
   photos: () => ({ name: "", account: "", target: "", interval_minutes: null, enabled: true, live_photo_mov_name: "original",
-    library: null, albums: [], folder_template: "{year}/{month}", include_videos: true, live_photo_videos: true, recent: null,
+    library: null, albums: [], folder_template: "{year}/{month}", include_videos: true, live_photo_videos: true, recent: null, full_every_days: null,
     redownload_missing: false, versions: ["adjusted"], on_remote_delete: "keep", max_delete_percent: 10, max_delete_count: 50, one_visible_file: true }),
   drive: () => ({ name: "", account: "", target: "", interval_minutes: null, enabled: true,
     remote_path: "/", ignore: [".DS_Store", "*.tmp"], on_remote_delete: "trash", max_delete_percent: 10, max_delete_count: 50 }),
@@ -440,7 +447,9 @@ function photoJob(p, i) {
     fPreset(`${P}.folder_template`, "Ordnerstruktur", [["{year}/{month}", "Jahr / Monat"], ["{year}/{month}/{day}", "Jahr / Monat / Tag"],
       ["{year}", "Jahr"], ["{album}", "Album"], ["", "alles in einen Ordner"]], { customLabel: "Vorlage", h: "{year} {month} {day} {album}" }) +
     fSelect(`${P}.__scope`, "Umfang", [["all", "gesamte Mediathek"], ["recent", "nur die zuletzt hinzugefügten"], ["albums", "bestimmte Alben"]], { kind: "scope", value: scope }) +
-    (scope === "recent" ? fNum(`${P}.recent`, "Anzahl der neuesten Aufnahmen", { min: 1 }) : "") +
+    (scope === "recent" ? fNum(`${P}.recent`, "Anzahl der neuesten Aufnahmen", { min: 1 }) +
+      fNum(`${P}.full_every_days`, "Vollständiger Abgleich alle … Tage", { min: 1, nullable: true,
+        h: "leer = nie von selbst. Nur der vollständige Abgleich bemerkt Bearbeitungen und Datumsänderungen älterer Aufnahmen." }) : "") +
     (scope === "albums" ? fList(`${P}.albums`, "Alben", { ph: "Urlaub, Familie" }) : "") +
     (p.one_visible_file
       ? `<div class="fld wide">Bearbeitete Fotos und Videos` + hint("Geladen wird immer die Fassung, die die Fotos-App zeigt: die Bearbeitung, sonst das Original. Zusätzlich Geladenes liegt daneben mit der Endung .original und wird von Synology Photos nicht angezeigt.") + `<div class="checks">` +
@@ -550,8 +559,8 @@ function formInput(el, rerender) {
     const p = cfg.form.photos[idx];
     cfg.custom.delete("albums:" + p.name);
     if (el.value === "recent") { p.recent = p.recent || 500; p.albums = []; }
-    else if (el.value === "albums") { p.recent = null; cfg.custom.add("albums:" + p.name); }
-    else { p.recent = null; p.albums = []; }
+    else if (el.value === "albums") { p.recent = p.full_every_days = null; cfg.custom.add("albums:" + p.name); }
+    else { p.recent = p.full_every_days = null; p.albums = []; }
     if (el.value !== "all") p.on_remote_delete = "keep";  // deletions can only be mirrored for the whole library
   } else if (kind === "channeltype") {
     const old = cfg.form.notifications[idx];
@@ -595,6 +604,7 @@ const ACTIONS = {
   async check(name) { await api(acct(name) + "/check", {}); toast("Sitzung geprüft."); },
   async expire(name) { await api(acct(name) + "/simulate-expiry", {}); toast("Ablauf simuliert."); },
   async run(name) { await api(job(name), {}); toast("Sync gestartet."); },
+  async "run-full"(name) { await api(job(name), {full: true}); toast("Vollständiger Abgleich gestartet – das dauert länger als ein gewöhnlicher Lauf."); },
   async "run-dry"(name) { await api(job(name), {dry_run: true}); toast("Testlauf gestartet – es wird nichts verändert."); },
   async pause() { await api("/api/scheduler", {paused: true}); toast("Angehalten: Jobs starten nur noch von Hand. Bereits laufende Jobs laufen weiter."); },
   async resume() { await api("/api/scheduler", {paused: false}); toast("Automatische Läufe laufen wieder nach Zeitplan."); },

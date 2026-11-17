@@ -49,7 +49,7 @@ def _fmt_duration(seconds: int) -> str:
 def _summary(stats: dict) -> str:
     """What a run did, for a push message: only what is not zero."""
     parts = [f"{_fmt_count(stats[k])} {label}" for k, label in (
-        ("downloaded", "neu"), ("updated", "aktualisiert"), ("adopted", "übernommen"),
+        ("downloaded", "neu"), ("updated", "aktualisiert"), ("adopted", "übernommen"), ("moved", "verschoben"),
         ("trashed", "in den Papierkorb"), ("deleted", "gelöscht")) if stats.get(k)]
     if stats.get("bytes"):
         parts.append(_fmt_bytes(stats["bytes"]))
@@ -107,18 +107,19 @@ class Service:
         self.state.set_setting("scheduler_paused", "1" if paused else "0")
         self.state.event("info", "scheduler", "Automatische Läufe angehalten." if paused else "Automatische Läufe fortgesetzt.")
 
-    def run_job(self, name: str, dry_run: bool = False, allow_deletes: bool = False) -> dict[str, Any]:
-        """Run one job now (blocking). Returns the finished run record."""
+    def run_job(self, name: str, dry_run: bool = False, allow_deletes: bool = False, full: bool = False) -> dict[str, Any]:
+        """Run one job now (blocking). Returns the finished run record.
+        ``full``: a photo job set to its newest assets goes through the whole library this once."""
         self._claim(name, dry_run)
-        return self._run_claimed(name, dry_run, allow_deletes)
+        return self._run_claimed(name, dry_run, allow_deletes, full)
 
-    def start_job(self, name: str, dry_run: bool = False, allow_deletes: bool = False) -> threading.Thread:
+    def start_job(self, name: str, dry_run: bool = False, allow_deletes: bool = False, full: bool = False) -> threading.Thread:
         """Run one job in a background thread. Raises JobBusy if it is already running."""
         self._claim(name, dry_run)
 
         def work() -> None:
             try:
-                self._run_claimed(name, dry_run, allow_deletes)
+                self._run_claimed(name, dry_run, allow_deletes, full)
             except AuthRequired as exc:
                 self.state.event("error", f"job:{name}", f"Nicht gestartet: {exc}")
             except Exception as exc:
@@ -137,7 +138,18 @@ class Service:
             self._cancel.add(name)
             return True
 
-    def _run_claimed(self, name: str, dry_run: bool, allow_deletes: bool) -> dict[str, Any]:
+    def last_full(self, name: str) -> datetime | None:
+        """When a photo job last went through the whole library and finished."""
+        return parse(self.state.setting(f"last_full:{name}"))
+
+    def full_due(self, job: PhotosJob | DriveJob) -> bool:
+        """Is it time for a photo job that looks at its newest assets only to go through everything?"""
+        if not isinstance(job, PhotosJob) or not job.recent or not job.full_every_days:
+            return False
+        last = self.last_full(job.name)
+        return last is None or self.clock() - last >= timedelta(days=job.full_every_days)
+
+    def _run_claimed(self, name: str, dry_run: bool, allow_deletes: bool, full: bool = False) -> dict[str, Any]:
         job = self.jobs[name]
         auth = self.auth[job.account]
         try:
@@ -147,13 +159,15 @@ class Service:
                 if not auth.loaded:
                     raise AuthRequired(f"Die Sitzung von '{job.account}' konnte nicht geladen werden: "
                                        "iCloud ist gerade nicht erreichbar.")
-                return self._execute(job, auth, dry_run, allow_deletes)
+                return self._execute(job, auth, dry_run, allow_deletes, full)
         finally:
             with self._guard:
                 self._running.discard(name)
                 self._cancel.discard(name)
 
-    def _execute(self, job: PhotosJob | DriveJob, auth: AuthManager, dry_run: bool, allow_deletes: bool) -> dict:
+    def _execute(self, job: PhotosJob | DriveJob, auth: AuthManager, dry_run: bool, allow_deletes: bool,
+                 full: bool = False) -> dict:
+        full = full or self.full_due(job)
         run_id = self.state.start_run(job.name, dry_run, self.clock())
         prev = self.state.runs(job.name, 2)
         prev_status = prev[1]["status"] if len(prev) > 1 else None
@@ -163,7 +177,8 @@ class Service:
         began = self.clock()
         if not dry_run:
             self.notifier.send("sync_started", f"Sync gestartet: {job.name}",
-                               f"{'Fotos' if isinstance(job, PhotosJob) else 'Drive'} · Konto {job.account}",
+                               f"{'Fotos' if isinstance(job, PhotosJob) else 'Drive'} · Konto {job.account}"
+                               + (" · vollständiger Abgleich" if full and getattr(job, "recent", None) else ""),
                                account=job.account)
         try:
             if not job.target.parent.is_dir():
@@ -178,7 +193,7 @@ class Service:
             for attempt in (1, 2):
                 try:
                     if isinstance(job, PhotosJob):
-                        sync_photos(job, auth.provider, self.state, dry_run, stats, allow_deletes, stop)
+                        sync_photos(job, auth.provider, self.state, dry_run, stats, allow_deletes, stop, full)
                     else:
                         sync_drive(job, auth.provider, self.state, dry_run, allow_deletes, stats, stop)
                     break
@@ -204,6 +219,8 @@ class Service:
             status, error = "failed", f"{type(exc).__name__}: {exc}"
         self.progress.pop(job.name, None)
         stats["seconds"] = round((self.clock() - began).total_seconds())
+        if stats.get("full") and status in GOOD and not dry_run:
+            self.state.set_setting(f"last_full:{job.name}", iso(self.clock()))
         self.state.finish_run(run_id, status, stats, error, self.clock())
         self.state.event("info" if status in (*GOOD, "cancelled") else "error", f"job:{job.name}",
                          f"Lauf {status}{' (Testlauf)' if dry_run else ''}. {error}".strip())
@@ -381,6 +398,10 @@ class Service:
                 "progress": self.progress.get(name),
                 "blocked_by_auth": not self.auth[job.account].usable,
                 "next_due": iso(self.next_due(name)),
+                "recent": getattr(job, "recent", None),
+                "full_every_days": getattr(job, "full_every_days", None),
+                "last_full": iso(self.last_full(name)),
+                "full_due": self.full_due(job),
                 "last_run": last,
                 "last_success": max((r["finished"] for r in good), default=None),
                 "totals": self.state.item_totals(name),

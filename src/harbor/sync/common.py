@@ -34,7 +34,7 @@ class DeleteBrake(Exception):
 
 
 def new_stats() -> dict:
-    return {"seen": 0, "downloaded": 0, "updated": 0, "adopted": 0, "skipped": 0,
+    return {"seen": 0, "downloaded": 0, "updated": 0, "adopted": 0, "skipped": 0, "moved": 0,
             "trashed": 0, "deleted": 0, "failed": 0, "bytes": 0, "errors": [],
             # test runs only: what would be loaded, per kind, with a few example paths
             "plan": {}, "plan_examples": {}}
@@ -147,6 +147,24 @@ def _forget_synology_cache(dest: Path) -> bool:
         return True
     except OSError:
         return False
+
+
+def forget_synology_cache(path: Path) -> bool:
+    """See ``_forget_synology_cache``; for callers that move files themselves."""
+    return _forget_synology_cache(path)
+
+
+def prune_empty(root: Path, folder: Path) -> None:
+    """Remove ``folder`` and its parents below ``root`` once nothing but Synology's
+    own ``@eaDir`` is left in them."""
+    while folder != root and root in folder.parents:
+        try:
+            if set(os.listdir(folder)) - {"@eaDir"}:
+                return
+            shutil.rmtree(folder)
+        except OSError:
+            return
+        folder = folder.parent
 
 
 class FailureTracker:

@@ -27,7 +27,10 @@ nötig ist, und zeigt alles in einem Dashboard.
 - **Löschungen sind wählbar** pro Job (`on_remote_delete`): `keep` (bleibt auf dem NAS; Standard
   bei Fotos), `trash` (wandert nach `.harbor-trash/`; Standard bei Drive) oder `delete`. Eine
   **Löschbremse** stoppt Läufe, die auffällig viel entfernen würden.
-- **Änderungen in iCloud** an schon geladenen Dateien werden erkannt und neu geladen.
+- **Änderungen in iCloud** an schon geladenen Dateien werden erkannt und neu geladen. Ein
+  korrigiertes Aufnahmedatum verschiebt die Dateien eines Fotos in den passenden Ordner.
+- **Kurze tägliche Läufe:** Ein Foto-Job kann nur die zuletzt hinzugefügten Aufnahmen prüfen
+  und trotzdem alle paar Tage die ganze Mediathek abgleichen (`recent`, `full_every_days`).
 - **Mehrere Apple-Konten**, jedes mit eigener Anmeldung, eigenem Zeitplan (Abstand oder
   Uhrzeit), eigenen Jobs, Zielordnern und eigener Auswahl der Benachrichtigungen.
 - **Bestehende Ordner lassen sich übernehmen:** Vorhandene Dateien, etwa aus icloudpd oder

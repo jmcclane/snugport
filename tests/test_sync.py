@@ -1437,3 +1437,249 @@ def test_short_error_keeps_plain_text_and_strips_pages():
            "<title>Sign in</title></head><body><h1>Bad&nbsp;Gateway</h1></body></html> (502)"
     assert short_error(page) == "PyiCloudAPIResponseException: Sign in Bad\xa0Gateway (502)".replace("\xa0", " ")
     assert len(short_error("x" * 1000)) == 300 and short_error("x" * 1000).endswith("…")
+
+
+# --- a capture date changed in iCloud -------------------------------------------------
+from datetime import datetime, timezone  # noqa: E402
+
+
+def _files(root):
+    return sorted(str(f.relative_to(root)) for f in root.rglob("*") if f.is_file())
+
+
+def test_a_corrected_capture_date_moves_all_files_of_the_asset(env, tmp_path):
+    env.sign_in()
+    root = tmp_path / "photos"
+    env.svc.run_job("fotos")
+    assert (root / "2026/01/IMG_1000.HEIC").exists() and (root / "2026/01/IMG_1000.MOV").exists()  # a Live Photo
+    env.provider.photos[0].created = datetime(2024, 3, 10, 12, 0, tzinfo=timezone.utc)
+    run = env.svc.run_job("fotos")
+    assert run["status"] == "ok" and run["stats"]["moved"] == 2 and run["stats"]["downloaded"] == 0
+    assert (root / "2024/03/IMG_1000.HEIC").exists() and (root / "2024/03/IMG_1000.MOV").exists()
+    assert not (root / "2026/01/IMG_1000.HEIC").exists() and not (root / "2026/01/IMG_1000.MOV").exists()
+    assert (root / "2024/03/IMG_1000.HEIC").stat().st_mtime == datetime(2024, 3, 10, 12, 0, tzinfo=timezone.utc).timestamp()
+    assert (root / "2026/01/IMG_1001.HEIC").exists()  # the folder's other photos stay
+    again = env.svc.run_job("fotos")["stats"]
+    assert (again["moved"], again["downloaded"], again["skipped"]) == (0, 0, 28)
+
+
+def test_a_folder_left_empty_by_a_move_is_removed_even_with_a_gallery_cache_in_it(env, tmp_path):
+    env.sign_in()
+    root = tmp_path / "photos"
+    env.svc.run_job("fotos")
+    march = root / "2026/03"
+    assert len(_files(march)) == 3  # two assets, one of them a Live Photo
+    (march / "@eaDir/IMG_1005.HEIC").mkdir(parents=True)
+    (march / "@eaDir/IMG_1005.HEIC/SYNOINDEX_MEDIA_INFO").write_text("old")
+    for i in (5, 6):
+        env.provider.photos[i].created = datetime(2020, 7, 1 + i, tzinfo=timezone.utc)
+    env.svc.run_job("fotos")
+    assert not march.exists() and (root / "2026").is_dir()
+    assert len(_files(root / "2020/07")) == 3
+
+
+def test_a_date_change_within_the_same_folder_only_sets_the_file_date(env, tmp_path):
+    env.sign_in()
+    env.svc.run_job("fotos")
+    new = datetime(2026, 1, 20, 8, 0, tzinfo=timezone.utc)
+    env.provider.photos[1].created = new
+    stats = env.svc.run_job("fotos")["stats"]
+    assert stats["moved"] == 0 and (tmp_path / "photos/2026/01/IMG_1001.HEIC").stat().st_mtime == new.timestamp()
+
+
+def test_a_taken_name_in_the_new_folder_gives_all_files_of_the_asset_the_same_distinguisher(env, tmp_path):
+    env.sign_in()
+    root = tmp_path / "photos"
+    env.provider.photos[12].filename = "IMG_1000.HEIC"  # another photo of the same name, in June
+    env.svc.run_job("fotos")
+    theirs = (root / "2026/06/IMG_1000.HEIC").read_bytes()
+    env.provider.photos[0].created = datetime(2026, 6, 2, tzinfo=timezone.utc)
+    assert env.svc.run_job("fotos")["stats"]["moved"] == 2
+    moved = sorted(f.name for f in (root / "2026/06").iterdir() if f.name.startswith("IMG_1000_"))
+    assert len(moved) == 2 and moved[0].rsplit(".", 1)[0] == moved[1].rsplit(".", 1)[0]  # still and video still pair
+    assert {m.rsplit(".", 1)[1] for m in moved} == {"HEIC", "MOV"}
+    assert (root / "2026/06/IMG_1000.HEIC").read_bytes() == theirs  # the other photo was not touched
+    assert env.svc.run_job("fotos")["stats"]["downloaded"] == 0
+
+
+def test_items_stored_before_dates_were_kept_get_the_date_noted_and_are_not_moved(env, tmp_path):
+    env.sign_in()
+    root = tmp_path / "photos"
+    env.svc.run_job("fotos")
+    env.state._exec("UPDATE items SET created = NULL")  # like an archive built by an earlier version
+    env.provider.photos[0].created = datetime(2024, 3, 10, tzinfo=timezone.utc)
+    stats = env.svc.run_job("fotos")["stats"]
+    assert stats["moved"] == 0 and (root / "2026/01/IMG_1000.HEIC").exists()
+    assert all(it["created"] for it in env.state.items("fotos").values())
+    env.provider.photos[0].created = datetime(2023, 5, 1, tzinfo=timezone.utc)  # from now on a change is seen
+    assert env.svc.run_job("fotos")["stats"]["moved"] == 2
+    assert (root / "2023/05/IMG_1000.HEIC").exists()
+
+
+def test_a_file_deleted_before_dates_were_kept_is_loaded_again_into_the_folder_of_its_corrected_date(env, tmp_path):
+    env.sign_in()
+    root = tmp_path / "photos"
+    env.svc.run_job("fotos")
+    env.state._exec("UPDATE items SET created = NULL")
+    (root / "2026/01/IMG_1001.HEIC").unlink()
+    env.provider.photos[1].created = datetime(2019, 2, 3, tzinfo=timezone.utc)
+    stats = env.svc.run_job("fotos")["stats"]
+    assert (stats["moved"], stats["downloaded"], stats["updated"]) == (0, 0, 0) and not (root / "2019").exists()
+    assert (root / "2026/01/IMG_1000.HEIC").exists()  # files that are there stay where they are
+    env.svc.jobs["fotos"].redownload_missing = True
+    env.svc.run_job("fotos")
+    assert (root / "2019/02/IMG_1001.HEIC").exists() and not (root / "2026/01/IMG_1001.HEIC").exists()
+
+
+def test_a_changed_folder_setting_does_not_reshuffle_the_archive(env, tmp_path):
+    env.sign_in()
+    env.svc.run_job("fotos")
+    before = _files(tmp_path / "photos")
+    env.svc.jobs["fotos"].folder_template = "{year}/{month}/{day}"
+    stats = env.svc.run_job("fotos")["stats"]
+    assert stats["moved"] == 0 and stats["downloaded"] == 0 and _files(tmp_path / "photos") == before
+
+
+def test_a_file_deleted_on_the_nas_comes_back_in_the_new_folder_only_if_asked_for(env, tmp_path):
+    env.sign_in()
+    root = tmp_path / "photos"
+    env.svc.run_job("fotos")
+    (root / "2026/01/IMG_1001.HEIC").unlink()
+    env.provider.photos[1].created = datetime(2019, 2, 3, tzinfo=timezone.utc)
+    stats = env.svc.run_job("fotos")["stats"]
+    assert (stats["moved"], stats["downloaded"], stats["updated"]) == (0, 0, 0)
+    assert not (root / "2019").exists()  # what was deleted locally stays deleted
+    env.svc.jobs["fotos"].redownload_missing = True
+    env.svc.run_job("fotos")
+    assert (root / "2019/02/IMG_1001.HEIC").exists() and not (root / "2026/01/IMG_1001.HEIC").exists()
+
+
+def test_a_test_run_announces_moves_without_moving(env, tmp_path):
+    env.sign_in()
+    env.svc.run_job("fotos")
+    before = _files(tmp_path / "photos")
+    env.provider.photos[0].created = datetime(2024, 3, 10, tzinfo=timezone.utc)
+    run = env.svc.run_job("fotos", dry_run=True)
+    assert run["stats"]["moved"] == 2 and _files(tmp_path / "photos") == before
+    assert env.svc.run_job("fotos")["stats"]["moved"] == 2  # the real run still has it to do
+
+
+def test_one_visible_file_layout_moves_edit_original_and_raw_together(tmp_path):
+    from conftest import Env
+
+    env = Env(tmp_path, photos=[{"name": "fotos", "account": "ben", "target": str(tmp_path / "photos"),
+                                 "versions": ["adjusted", "original", "alternative"]}])
+    env.sign_in()
+    root = tmp_path / "photos"
+    env.svc.run_job("fotos")
+    assert (root / "2026/01/IMG_1002.HEIC").exists() and (root / "2026/01/IMG_1002.HEIC.original").exists()  # edited
+    assert (root / "2026/02/IMG_1003.DNG.original").exists()  # RAW twin
+    for i in (2, 3):
+        env.provider.photos[i].created = datetime(2021, 9, 9, tzinfo=timezone.utc)
+    run = env.svc.run_job("fotos")
+    assert run["status"] == "ok" and run["stats"]["moved"] == 4 and run["stats"]["downloaded"] == 0
+    assert _files(root / "2021/09") == ["IMG_1002.HEIC", "IMG_1002.HEIC.original", "IMG_1003.DNG.original", "IMG_1003.HEIC"]
+    assert env.svc.run_job("fotos")["stats"]["downloaded"] == 0
+
+
+# --- newest assets day by day, the whole library now and then --------------------------
+def _recent_env(tmp_path, **job):
+    from conftest import Env
+
+    return Env(tmp_path, photos=[{"name": "fotos", "account": "ben", "target": str(tmp_path / "photos"),
+                                  "versions": ["original"], "one_visible_file": False, "recent": 5, **job}])
+
+
+def test_a_job_for_the_newest_assets_goes_through_everything_every_few_days(tmp_path):
+    env = _recent_env(tmp_path, full_every_days=7)
+    env.sign_in()
+    first = env.svc.run_job("fotos")["stats"]
+    assert first["full"] and first["seen"] == 24  # never done before: the first run is a full one
+    env.clock.advance(days=1)
+    short = env.svc.run_job("fotos")["stats"]
+    assert not short["full"] and short["seen"] == 5
+    env.clock.advance(days=5)
+    assert not env.svc.run_job("fotos")["stats"]["full"]
+    env.clock.advance(days=1)
+    assert env.svc.full_due(env.svc.jobs["fotos"])
+    assert env.svc.run_job("fotos")["stats"]["full"]
+    assert not env.svc.full_due(env.svc.jobs["fotos"])
+
+
+def test_only_a_full_run_notices_an_edit_of_an_old_photo(tmp_path):
+    env = _recent_env(tmp_path, full_every_days=7)
+    env.sign_in()
+    env.svc.run_job("fotos")
+    env.provider.photos[0].etag = "edited"  # the oldest photo
+    env.clock.advance(days=1)
+    assert env.svc.run_job("fotos")["stats"]["updated"] == 0
+    assert env.svc.run_job("fotos", full=True)["stats"]["updated"] == 2  # by hand; still and Live video
+
+
+def test_without_an_interval_the_whole_library_is_only_gone_through_by_hand(tmp_path):
+    env = _recent_env(tmp_path)
+    env.sign_in()
+    assert env.svc.run_job("fotos")["stats"]["seen"] == 5 and env.svc.last_full("fotos") is None
+    env.clock.advance(days=400)
+    assert not env.svc.full_due(env.svc.jobs["fotos"]) and not env.svc.run_job("fotos")["stats"]["full"]
+    assert env.svc.run_job("fotos", full=True)["stats"]["seen"] == 24 and env.svc.last_full("fotos") == env.clock()
+
+
+def test_a_test_run_or_a_failed_run_does_not_count_as_the_full_run(tmp_path):
+    env = _recent_env(tmp_path, full_every_days=7)
+    env.sign_in()
+    assert env.svc.run_job("fotos", dry_run=True)["stats"]["full"] and env.svc.last_full("fotos") is None
+    env.provider.fail_downloads = True
+    assert env.svc.run_job("fotos")["status"] == "failed" and env.svc.last_full("fotos") is None
+    env.provider.fail_downloads = False
+    assert env.svc.run_job("fotos")["stats"]["full"] and env.svc.last_full("fotos") is not None
+
+
+def test_a_job_for_the_whole_library_is_always_a_full_run(env):
+    env.sign_in()
+    assert env.svc.run_job("fotos")["stats"]["full"] and env.svc.last_full("fotos") == env.clock()
+    assert not env.svc.full_due(env.svc.jobs["fotos"])
+
+
+def test_the_start_message_says_when_a_run_goes_through_everything(tmp_path):
+    env = _recent_env(tmp_path, full_every_days=7)
+    env.cfg.accounts[0].notify = ["*"]
+    env.sign_in()
+    env.svc.run_job("fotos")
+    env.clock.advance(days=1)
+    env.svc.run_job("fotos")
+    starts = [m["message"] for m in env.sent if m["event"] == "sync_started"]
+    assert starts == ["Fotos · Konto ben · vollständiger Abgleich", "Fotos · Konto ben"]
+
+
+# --- progress ---------------------------------------------------------------------------
+def test_a_run_knows_how_many_assets_it_is_about_to_look_at(env, tmp_path):
+    env.sign_in()
+    assert env.svc.run_job("fotos")["stats"]["total"] == 24
+    env.svc.jobs["fotos"].recent = 5
+    assert env.svc.run_job("fotos")["stats"]["total"] == 5
+    env.svc.jobs["fotos"].recent, env.svc.jobs["fotos"].albums = None, ["Urlaub"]
+    assert env.svc.run_job("fotos")["stats"]["total"] == 6
+    env.provider.count_photos = lambda library, album: None  # iCloud does not say
+    assert env.svc.run_job("fotos")["stats"]["total"] is None
+    assert env.svc.run_job("drive")["stats"].get("total") is None
+
+
+def test_an_archive_from_an_earlier_version_opens_and_gets_the_date_column(tmp_path):
+    import sqlite3
+
+    from harbor.state import State
+
+    path = tmp_path / "harbor.db"
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE items (job TEXT NOT NULL, key TEXT NOT NULL, etag TEXT NOT NULL, path TEXT NOT NULL,"
+               " size INTEGER NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (job, key))")
+    db.execute("INSERT INTO items VALUES ('fotos', 'A', 'e', '2026/01/a.jpg', 3, '2026-01-01T00:00:00+00:00')")
+    db.commit()
+    db.close()
+    st = State(path)
+    assert st.item("fotos", "A")["created"] is None
+    st.put_item("fotos", "A:live", "e", "2026/01/a.mov", 4, "2026-01-05T09:30:00+00:00")
+    st.put_item("fotos", "AB", "e", "2026/01/ab.jpg", 4)  # another asset whose id starts the same
+    assert sorted(it["key"] for it in st.asset_items("fotos", "A")) == ["A", "A:live"]
+    State(path)  # opening it again does not try to add the column twice

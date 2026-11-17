@@ -12,9 +12,9 @@ from pathlib import Path, PurePosixPath
 
 from ..config import PhotosJob
 from ..providers.base import AuthRequired, Provider, ProviderError, RemotePhoto, StaleLinks, Throttled
-from ..state import State
-from .common import (HIDDEN, MAX_RELISTS, Cancelled, FailureTracker, check_delete_brake, fetch, new_stats, note_plan,
-                     remove_gone, safe_join)
+from ..state import State, iso
+from .common import (HIDDEN, MAX_RELISTS, Cancelled, FailureTracker, check_delete_brake, fetch, forget_synology_cache,
+                     new_stats, note_plan, prune_empty, remove_gone, safe_join)
 
 log = logging.getLogger("harbor.sync")
 
@@ -121,13 +121,18 @@ def _place(job: PhotosJob, state: State, key: str, folder: str, name: str, size:
 
 
 def sync_photos(job: PhotosJob, provider: Provider, state: State, dry_run: bool = False,
-                stats: dict | None = None, allow_deletes: bool = False, stop=lambda: False) -> dict:
+                stats: dict | None = None, allow_deletes: bool = False, stop=lambda: False, full: bool = False) -> dict:
+    """``full``: go through the whole library even though the job is set to its newest assets only."""
     stats = new_stats() if stats is None else stats
     track = FailureTracker(stats)
+    recent = None if full else job.recent
+    stats["full"] = recent is None
+    total = sum(provider.count_photos(job.library, album) or 0 for album in job.albums or [None])
+    stats["total"] = (min(total, recent) if total else recent) if recent else total or None  # for the progress display
     again = 0  # files this run already transferred; a second listing meets them as "unchanged"
     for relist in range(MAX_RELISTS + 1):
         try:
-            seen = _listing(job, provider, state, stats, track, dry_run, stop)
+            seen = _listing(job, provider, state, stats, track, dry_run, stop, recent)
             break
         except StaleLinks as exc:
             # Several downloads in a row got "410 Gone": the addresses from this listing have
@@ -150,24 +155,96 @@ def sync_photos(job: PhotosJob, provider: Provider, state: State, dry_run: bool 
     return stats
 
 
-def _listing(job, provider, state, stats, track, dry_run, stop) -> set[str]:
+def _listing(job, provider, state, stats, track, dry_run, stop, recent) -> set[str]:
     """Go through the library once. Returns the ids of all assets iCloud listed."""
     seen: set[str] = set()
     folders = _Folders(job)
-    for album in job.albums or [None]:
-        for i, photo in enumerate(provider.iter_photos(job.library, album, newest_first=bool(job.recent))):
-            if stop():
-                raise Cancelled()  # before deletions are evaluated: a partial listing proves nothing
-            if job.recent and i >= job.recent:
-                break
-            if photo.id in seen:
-                continue
-            seen.add(photo.id)  # before any filter: "filtered out" must never look like "deleted"
-            if photo.is_video and not job.include_videos:
-                continue
-            stats["seen"] += 1
-            _asset(job, provider, state, stats, track, dry_run, photo, _folder(job, photo, album), folders)
+    dates: list[tuple[str, str]] = []  # capture dates to note for items stored before they were kept
+    try:
+        for album in job.albums or [None]:
+            for i, photo in enumerate(provider.iter_photos(job.library, album, newest_first=bool(recent))):
+                if stop():
+                    raise Cancelled()  # before deletions are evaluated: a partial listing proves nothing
+                if recent and i >= recent:
+                    break
+                if photo.id in seen:
+                    continue
+                seen.add(photo.id)  # before any filter: "filtered out" must never look like "deleted"
+                if photo.is_video and not job.include_videos:
+                    continue
+                stats["seen"] += 1
+                folder = _folder(job, photo, album)
+                _follow_date(job, state, stats, track, dry_run, photo, folder, folders, dates)
+                _asset(job, provider, state, stats, track, dry_run, photo, folder, folders)
+                if len(dates) >= 500:
+                    state.set_created(job.name, dates)
+                    dates.clear()
+    finally:
+        state.set_created(job.name, dates)
     return seen
+
+
+def _follow_date(job, state, stats, track, dry_run, photo: RemotePhoto, folder: str, folders: _Folders, dates: list) -> None:
+    """Move an asset's files when its capture date was changed in iCloud.
+
+    The folder is derived from the date, so a corrected date belongs in another folder.
+    Compared is the date the files were filed under, not the folder: a changed folder
+    setting or time zone must not reshuffle a whole archive. Items stored before the
+    date was kept only get it noted.
+    """
+    created = iso(photo.created)
+    items = state.asset_items(job.name, photo.id)
+    if all(it["created"] == created for it in items):
+        return
+    when = photo.created.timestamp()
+    rel = lambda n: str(PurePosixPath(folder) / n) if folder else n
+    home = lambda it: "" if "/" not in it["path"] else str(PurePosixPath(it["path"]).parent)
+    if all(it["created"] in (None, created) for it in items):
+        # Dates not kept yet. A file that is gone from another folder can still be pointed at
+        # the right one - nothing on disk changes, and if it is loaded again it lands there.
+        gone = [it for it in items if it["created"] is None and home(it) != folder
+                and not safe_join(job.target, it["path"]).is_file()]
+        if not dry_run:
+            dates.extend((it["key"], created) for it in items if it["created"] is None and it not in gone)
+        if not gone:
+            return
+        items = gone
+    moving = [it for it in items if home(it) != folder]
+    names = {it["key"]: PurePosixPath(it["path"]).name for it in moving}
+    if any(folders.spellings(folder, n) or state.item_by_path(job.name, rel(n)) for n in names.values()):
+        # A name is taken there: all files of the asset get its distinguisher, so they still belong together.
+        names = {key: _with_tag(n, photo.id) for key, n in names.items()}
+    if dry_run:
+        stats["moved"] += sum(safe_join(job.target, it["path"]).is_file() for it in moving)
+        return
+    for it in items:
+        src = safe_join(job.target, it["path"])
+        new = rel(names[it["key"]]) if it in moving else it["path"]
+        dst = safe_join(job.target, new)
+        try:
+            if src.is_file():
+                if dst != src:
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    forget_synology_cache(src)
+                    forget_synology_cache(dst)
+                    os.replace(src, dst)
+                    prune_empty(job.target, src.parent)
+                    stats["moved"] += 1
+                os.utime(dst, (when, when))
+        except OSError as exc:
+            track.fail(PurePosixPath(it["path"]).name, exc)
+            continue
+        if dst != src:
+            folders.remove(home(it), PurePosixPath(it["path"]).name)
+            folders.add(folder, names[it["key"]])
+        # also when the file is gone: should it be loaded again, it belongs in the new folder
+        state.move_item(job.name, it["key"], new, created)
+
+
+def _with_tag(name: str, asset: str) -> str:
+    hidden = HIDDEN if name.endswith(HIDDEN) else ""
+    core = PurePosixPath(name[:-len(hidden)] if hidden else name)
+    return f"{core.stem}_{_tag(asset)}{core.suffix}{hidden}"
 
 
 def _asset(job, provider, state, stats, track, dry_run, photo: RemotePhoto, folder: str, folders: _Folders) -> None:
@@ -305,7 +382,7 @@ def _hide(job, state, stats, dry_run, key, folder, hidden_name, folders) -> None
     rel, _ = _place(job, state, key, folder, hidden_name, -1, folders)  # size -1: never adopt, just find a free name
     shutil.move(str(src), str(safe_join(job.target, rel)))
     folders.remove(folder, PurePosixPath(item["path"]).name)  # the plain name is free for the edit now
-    state.put_item(job.name, key, item["etag"], rel, item["size"])
+    state.put_item(job.name, key, item["etag"], rel, item["size"], item["created"])
     stats["hidden"] = stats.get("hidden", 0) + 1
 
 
@@ -328,7 +405,7 @@ def _one(job, provider, state, stats, track, dry_run, photo, key, folder, name, 
             note_plan(stats, "live" if how.get("live_video") else how.get("version", "original"), rel)
         return rel
     if adopt:
-        state.put_item(job.name, key, etag, rel, safe_join(job.target, rel).stat().st_size)
+        state.put_item(job.name, key, etag, rel, safe_join(job.target, rel).stat().st_size, iso(photo.created))
         stats["adopted"] += 1
         return rel
     try:
@@ -343,7 +420,7 @@ def _one(job, provider, state, stats, track, dry_run, photo, key, folder, name, 
         track.fail(name, exc)
         return None
     track.ok()
-    state.put_item(job.name, key, etag, rel, got)
+    state.put_item(job.name, key, etag, rel, got, iso(photo.created))
     stats["updated" if item else "downloaded"] += 1
     stats["bytes"] += got
     return rel

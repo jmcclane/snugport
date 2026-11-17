@@ -346,6 +346,15 @@ def test_downloads_have_timeouts(provider, api, photos, drive, tmp_path):
     assert drive.get_file.call_args.kwargs["timeout"] == (30, 300)
 
 
+def test_count_for_the_progress_display(provider, photos):
+    photos.all.__len__.return_value = 7
+    photos.albums["Urlaub"].__len__.return_value = 2
+    assert provider.count_photos(None, None) == 7 and provider.count_photos(None, "Urlaub") == 2
+    photos.all.__len__.side_effect = RuntimeError("iCloud says no")
+    assert provider.count_photos(None, None) is None  # never worth failing a run for
+    assert provider.count_photos(None, "Nope") is None
+
+
 def test_newest_first_uses_the_recently_added_index(provider, photos):
     assert [p.filename for p in provider.iter_photos(None, None, newest_first=True)] == ["NEWEST.HEIC", "SECOND.HEIC"]
     photos.libraries["root"].recently_added.assert_called_once_with()
