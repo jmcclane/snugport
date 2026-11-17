@@ -1,0 +1,24 @@
+[
+    {
+        "step_title": "Dashboard password",
+        "invalid_next_disabled": true,
+        "items": [
+            {
+                "desc": "The dashboard runs on port 8477 and is where you sign in to Apple and enter verification codes. Protect it with a password. The user name is <b>admin</b>."
+            },
+            {
+                "type": "password",
+                "subitems": [
+                    {
+                        "key": "wizard_ui_password",
+                        "desc": "Password (minimum 8 characters)",
+                        "validator": {
+                            "allowBlank": false,
+                            "minLength": 8
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+]

@@ -1,0 +1,10 @@
+# Demo ohne Apple-Konto: Passwort "demo", Code "123456".
+data_dir: demo/data
+accounts:
+  - {name: demo, apple_id: demo@example.com, provider: fake}
+photos:
+  - {name: fotos, account: demo, target: demo/out/Fotos}
+drive:
+  - {name: drive, account: demo, target: demo/out/Drive, interval_minutes: 60}
+notifications:
+  - {type: log}

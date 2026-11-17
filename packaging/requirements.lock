@@ -1,0 +1,40 @@
+# Exact versions bundled into the DSM package (resolved 2026-11-10 for cp312 / manylinux2014).
+annotated-doc==0.0.6
+annotated-types==0.8.0
+anyio==4.16.0
+certifi==2026.10.23
+cffi==2.1.1
+charset-normalizer==3.5.2
+click==8.5.1
+cryptography==50.0.2
+fastapi==0.162.4
+fido2==2.2.1
+h11==0.16.0
+httpcore==1.0.9
+httpx==0.28.1
+idna==3.20
+jaraco-context==6.1.2
+jaraco-functools==4.6.0
+jaraco.classes==3.4.0
+jeepney==0.9.0  # Linux-only dependency of keyring
+keyring==25.7.0
+keyrings.alt==5.0.2
+more-itertools==11.2.1
+opentelemetry-api==1.45.2
+protobuf==7.36.2
+pycparser==3.12
+pydantic-core==2.50.4
+pydantic==2.14.3
+pyicloud==2026.10.1
+pyyaml==6.0.3
+requests==2.34.2
+secretstorage==3.5.0  # Linux-only dependency of keyring
+six==1.17.0
+srp==1.0.22
+starlette==1.10.0
+tinyhtml==1.3.0
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+tzlocal==5.3.1
+urllib3==2.8.0
+uvicorn==0.54.0

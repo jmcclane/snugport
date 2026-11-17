@@ -1,0 +1,18 @@
+{
+    ".url": {
+        "com.icloudharbor.app": {
+            "type": "url",
+            "title": "iCloud Harbor",
+            "desc": "iCloud Photos and Drive sync",
+            "icon": "images/harbor-{0}.png",
+            "protocol": "http",
+            "port": "8477",
+            "url": "/",
+            "allUsers": false,
+            "grantPrivilege": "all",
+            "advanceGrantPrivilege": true,
+            "texts": "texts",
+            "preloadTexts": ["app:app_name", "notify:message"]
+        }
+    }
+}

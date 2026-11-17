@@ -1,0 +1,10 @@
+
+[HarborMessage]
+Category: iCloud Harbor
+Level: NOTIFICATION_WARN
+Title: %TITLE%
+Desktop: %TITLE%: %MESSAGE%
+Subject: iCloud Harbor: %TITLE%
+
+%MESSAGE%
+

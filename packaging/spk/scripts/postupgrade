@@ -1,0 +1,3 @@
+#!/bin/sh
+# Nothing to do: settings, sessions and the sync database live in the package's var directory.
+exit 0

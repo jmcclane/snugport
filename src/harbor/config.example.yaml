@@ -1,0 +1,84 @@
+# iCloud Harbor - Beispielkonfiguration
+# Werte der Form ${NAME} werden aus Umgebungsvariablen gelesen.
+
+accounts:
+  - name: john                     # frei waehlbarer Kurzname
+    apple_id: du@example.com
+    interval_minutes: 360          # Zeitplan fuer alle Jobs dieses Kontos ...
+    # daily_at: "02:30"            # ... oder einmal taeglich zu dieser Uhrzeit
+    # Was dieses Konto meldet. Ohne Angabe: nur Probleme und Entwarnungen
+    #   (auth_required, auth_expiring, auth_restored, auth_error,
+    #    sync_failed, sync_recovered, job_stale, delete_brake).
+    # notify: ["*"]                # alles, auch sync_started und sync_summary
+    # notify: [sync_summary, sync_failed, auth_required]
+    # provider: fake               # Demo-Konto ohne Apple (Passwort "demo", Code 123456)
+    # password_file: /pfad/zur/datei   # optional; sonst Passwort im Dashboard eingeben (bleibt nur im Speicher)
+  # Weitere Konten einfach als weitere Eintraege; jedes hat eigene Jobs und Zielordner.
+
+auth:
+  check_interval_minutes: 60       # wie oft die Sitzung geprueft wird
+  session_lifetime_days: 60        # erwartete Lebensdauer einer bestaetigten Sitzung
+  warn_days_before_expiry: 7       # Vorwarnung
+  reminder_interval_hours: 24      # Erinnerung, solange ein Problem besteht
+
+photos:
+  - name: fotos
+    account: john
+    target: /volume1/icloud-harbor/Fotos
+    folder_template: "{year}/{month}"   # auch {day} und {album}
+    # interval_minutes: 60         # eigener Zeitplan nur fuer diesen Job
+    # albums: [Urlaub]             # leer = gesamte Mediathek
+    # include_videos: true
+    # live_photo_videos: true
+    # live_photo_mov_name: original   # suffix = IMG_1_HEVC.MOV wie icloudpd (zum Uebernehmen eines icloudpd-Ordners)
+    # Sichtbar ist pro Aufnahme eine Datei: die Bearbeitung, sonst das Original, plus das
+    # Live-Video unter gleichem Namen (bei bearbeiteten Live Photos das Video zur Bearbeitung,
+    # damit Synology Photos beide koppelt). Zusaetzlich ladbar, versteckt als IMG_1.HEIC.original
+    # (wird von Synology Photos nicht angezeigt):
+    # versions: [adjusted, original]               # + Originale bearbeiteter Aufnahmen
+    # versions: [adjusted, original, alternative]  # + RAW-Zweitbilder
+    # one_visible_file: false      # Sonderfall: Original und Bearbeitung nebeneinander wie bei icloudpd
+    # on_remote_delete: keep       # keep = Archiv, trash = in .harbor-trash, delete = loeschen
+    # recent: 500                  # nur die N zuletzt hinzugefuegten (nicht zusammen mit albums)
+    # redownload_missing: false    # lokal geloeschte Dateien erneut laden
+
+drive:
+  - name: drive
+    account: john
+    target: /volume1/icloud-harbor/Drive
+    remote_path: /                 # Unterordner in iCloud Drive
+    ignore: [".DS_Store", "*.tmp"]   # Muster wie rclone --exclude, z. B. "Geteilt/**"
+    on_remote_delete: trash        # keep = liegen lassen, trash = in .harbor-trash, delete = loeschen
+    max_delete_percent: 10         # Loeschbremse
+    max_delete_count: 50
+
+notifications:
+  - type: ntfy
+    topic: mein-geheimes-topic
+    # server: https://ntfy.sh
+    # token: ${NTFY_TOKEN}
+  # - type: telegram
+  #   bot_token: ${TELEGRAM_BOT_TOKEN}
+  #   chat_id: "123456789"
+  # - type: pushover
+  #   app_token: ${PUSHOVER_APP_TOKEN}
+  #   user_key: ${PUSHOVER_USER_KEY}
+  # - type: email
+  #   host: smtp.example.com
+  #   port: 587
+  #   username: nas@example.com
+  #   password: ${SMTP_PASSWORD}
+  #   to: du@example.com
+  # - type: discord
+  #   webhook_url: ${DISCORD_WEBHOOK}
+  # - type: webhook
+  #   url: https://example.com/hook
+  # - type: synology                # DSM-Benachrichtigung (nur natives Paket)
+  # Was gemeldet wird, legt jedes Konto mit "notify" fest. Ein Kanal kann das
+  # zusaetzlich einschraenken:   events: [auth_required, sync_failed]
+
+stale_after_hours: 48              # Alarm, wenn ein Job so lange keinen Erfolg hatte
+
+ui:
+  port: 8477
+  username: admin

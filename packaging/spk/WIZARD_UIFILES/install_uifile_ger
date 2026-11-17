@@ -1,0 +1,24 @@
+[
+    {
+        "step_title": "Dashboard-Passwort",
+        "invalid_next_disabled": true,
+        "items": [
+            {
+                "desc": "Das Dashboard läuft auf Port 8477. Dort meldest du dich bei Apple an und gibst Bestätigungscodes ein. Schütze es mit einem Passwort. Der Benutzername ist <b>admin</b>."
+            },
+            {
+                "type": "password",
+                "subitems": [
+                    {
+                        "key": "wizard_ui_password",
+                        "desc": "Passwort (mindestens 8 Zeichen)",
+                        "validator": {
+                            "allowBlank": false,
+                            "minLength": 8
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+]

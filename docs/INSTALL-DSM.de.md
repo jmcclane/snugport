@@ -1,0 +1,145 @@
+# Installation auf Synology DSM 7.2+
+
+[English](INSTALL-DSM.md) | **Deutsch**
+
+## Voraussetzungen
+
+- DSM 7.2 oder neuer, 64-Bit-CPU (Intel/AMD oder ARM). 32-Bit-Modelle werden abgelehnt.
+- Apple-ID mit Zwei-Faktor-Authentifizierung und einem Apple-Gerät für den Code.
+- *Erweiterter Datenschutz* (ADP) muss aus sein, *Zugriff auf iCloud-Daten im Web* an.
+
+## 1. Paket wählen
+
+Die Pakete entstehen mit `packaging/build_spk.py` (siehe [README](../README.de.md#entwicklung))
+und liegen danach in `dist/`.
+
+| Datei in `dist/` | Für |
+|---|---|
+| `icloudharbor-0.1.0-x86_64.spk` | Intel/AMD-Modelle (die meisten Plus-Modelle) |
+| `icloudharbor-0.1.0-aarch64.spk` | 64-Bit-ARM-Modelle (z. B. Realtek RTD1619B) |
+| `icloudharbor-0.1.0-noarch.spk` | Ausweichpaket mit beiden Laufzeiten, falls DSM die passende Datei als „nicht kompatibel“ ablehnt |
+
+Den CPU-Typ zeigt *Systemsteuerung › Info-Center*.
+
+## 2. Installieren
+
+1. *Paket-Zentrum › Manuelle Installation*, Datei auswählen.
+2. Die Warnung zum unbekannten Herausgeber bestätigen (jedes Fremdpaket zeigt sie).
+3. Im Assistenten ein **Dashboard-Passwort** vergeben (mindestens 8 Zeichen).
+4. Die Installation prüft sich selbst. Schlägt der Selbsttest fehl, bricht sie mit einer
+   Meldung ab, statt ein kaputtes Paket zu hinterlassen.
+
+Das Paket legt den gemeinsamen Ordner **`icloud-harbor`** an und gibt dem Paketbenutzer
+`icloudharbor` Schreibrechte darauf. Für andere Ordner: *Systemsteuerung › Gemeinsamer
+Ordner › Bearbeiten › Berechtigungen*, oben „Interner Systembenutzer“ wählen,
+`icloudharbor` Lesen/Schreiben geben.
+
+## 3. Einrichten
+
+1. `http://<nas-ip>:8477` öffnen (oder das Symbol im DSM-Hauptmenü). Benutzer `admin`,
+   Passwort aus dem Assistenten.
+2. **Konfiguration:** Konto, Jobs und Benachrichtigungen im Formular anlegen. Die Ansicht
+   *Erweitert (YAML)* zeigt dieselbe Konfiguration als Text; dort entspricht das Minimum:
+
+   ```yaml
+   accounts:
+     - name: john
+       apple_id: name@example.com
+   photos:
+     - name: fotos
+       account: john
+       target: /volume1/icloud-harbor/Fotos
+   drive:
+     - name: drive
+       account: john
+       target: /volume1/icloud-harbor/Drive
+   notifications:
+     - type: ntfy
+       topic: ein-langes-geheimes-topic
+   ```
+
+3. **Übersicht › Anmelden:** Apple-Passwort eingeben, dann den 6-stelligen Code vom Gerät.
+4. **Testlauf** je Job starten: zeigt, was geladen würde, ohne etwas zu ändern.
+5. **Testnachricht senden**, damit sicher ist, dass Alarme ankommen.
+
+### Passwort merken oder nicht?
+
+Standard: Das Apple-Passwort bleibt nur im Arbeitsspeicher. Nach einem Neustart läuft die
+gespeicherte Sitzung weiter; erst wenn Apple sie beendet, sind Passwort und Code neu
+einzugeben.
+
+Mit `password_file: /pfad/zur/datei` beim Konto kann Harbor eine abgelaufene Kurzsitzung
+selbst erneuern, solange Apple dem Gerät noch vertraut. Das spart Eingriffe, legt aber das
+Passwort im Klartext auf das NAS. Die Datei muss für `icloudharbor` lesbar sein.
+
+### Bestehende Ordner übernehmen
+
+Harbor kann in einen Ordner synchronisieren, den vorher ein anderes Werkzeug gefüllt hat, und
+erkennt, was schon da ist. **Immer zuerst den Testlauf ansehen:** „übernommen“ heißt erkannt,
+„neu“ heißt wird geladen.
+
+**Fotos aus icloudpd.** Den Foto-Job so einstellen, wie icloudpd lief:
+
+| icloudpd | Harbor |
+|---|---|
+| `--folder-structure "{:%Y/%m}"` | Ordnerstruktur „Jahr / Monat“ |
+| `--size adjusted --size original` | Fassungen: Original und bearbeitete Fassung |
+| `--live-photo-mov-filename-policy suffix` (Standard) | Name des Live-Photo-Videos: `IMG_1234_HEVC.MOV` |
+| `--recent 500` | Umfang: nur die zuletzt hinzugefügten (500) oder die gesamte Mediathek |
+
+Erkannt wird eine Datei an Ordner, Name und Größe. Dabei berücksichtigt Harbor zwei
+Eigenheiten von icloudpd: JPEGs, die durch `--set-exif-datetime` um ein paar Bytes gewachsen
+sind, und den Namen `IMG_1234-<Größe>.JPG` für ein zweites Foto gleichen Namens. Nicht erkannt
+werden Dateien, deren Name Umlaute oder andere Sonderzeichen enthielt: icloudpd entfernt diese
+Zeichen, Harbor behält sie; solche Fotos werden einmal zusätzlich geladen.
+
+**Dateien aus rclone.** Den Datei-Job auf den bisherigen Ordner zeigen lassen. Gleiche Dateien
+werden übernommen. Weicht eine vorhandene Datei ab (etwa nach einem abgebrochenen Transfer),
+lädt Harbor die Fassung aus iCloud und verschiebt die vorhandene nach `.harbor-trash/`. Dateien,
+die es in iCloud nicht mehr gibt, bleiben unangetastet, weil Harbor nur verwaltet, was es selbst
+geladen oder übernommen hat. Ausschlussmuster des bisherigen Werkzeugs gehören ins Feld „Nicht
+synchronisieren“.
+
+Zwei Werkzeuge sollten nie gleichzeitig in denselben Ordner schreiben. Das bisherige Werkzeug
+erst abschalten, wenn Harbor einige Tage fehlerfrei lief.
+
+## Betrieb
+
+- **HTTPS:** Das Dashboard spricht HTTP. Für Zugriff außerhalb des LAN einen Reverse-Proxy
+  einrichten (*Systemsteuerung › Anmeldeportal › Erweitert › Reverse Proxy*, Ziel
+  `http://localhost:8477`) und Port 8477 nicht ins Internet freigeben.
+- **Firewall:** Ist die DSM-Firewall aktiv, die Anwendung „iCloud Harbor“ erlauben.
+- **Port:** 8477 ist im Paket fest verdrahtet (Symbol, Firewall-Regel). `ui.port` in der
+  Konfiguration daher nicht ändern.
+- **Daten des Pakets:** `/var/packages/icloudharbor/var/` enthält `config.yaml`, `harbor.db`
+  (Läufe, Ereignisse, Dateiliste), `sessions/` (Apple-Sitzung), `harbor.log`.
+- **Aktualisieren:** neues `.spk` manuell installieren; Einstellungen, Sitzung und
+  Dashboard-Passwort bleiben.
+- **Dashboard-Passwort ändern** (SSH):
+
+  ```bash
+  sudo -u icloudharbor /var/packages/icloudharbor/target/bin/harbor set-ui-password
+  ```
+
+## Fehlersuche
+
+```bash
+sudo -u icloudharbor /var/packages/icloudharbor/target/bin/harbor selftest
+```
+
+```bash
+sudo tail -n 50 /var/packages/icloudharbor/var/harbor.log
+```
+
+```bash
+sudo -u icloudharbor /var/packages/icloudharbor/target/bin/harbor check
+```
+
+| Symptom | Ursache und Abhilfe |
+|---|---|
+| „nicht kompatibel“ bei der Installation | Plattformname fehlt in der Paketliste: das `noarch`-Paket nehmen; der Plattformname steht in der Zeile `unique=` von `/etc.defaults/synoinfo.conf` und gehört dann in `VARIANTS` in `packaging/build_spk.py` |
+| Paket startet nicht | Port 8477 belegt oder Konfiguration defekt; siehe `harbor.log` |
+| Job „Fehlgeschlagen: übergeordneter Ordner existiert nicht“ | Zielpfad falsch oder Volume nicht eingehängt; Harbor legt bewusst keine Volumes an |
+| Job „Löschbremse“ | In iCloud fehlen plötzlich viele Dateien. Prüfen, dann im Dashboard „Löschungen erlauben“ |
+| Kein Schreibzugriff | Dem Benutzer `icloudharbor` Rechte auf den gemeinsamen Ordner geben |
+| Banner „Konfigurationsdatei ungültig“ | Im Tab *Konfiguration* korrigieren; der Dienst läuft so lange ohne Jobs |

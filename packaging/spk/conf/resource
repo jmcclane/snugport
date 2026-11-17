@@ -1,0 +1,17 @@
+{
+    "data-share": {
+        "shares": [
+            {
+                "name": "icloud-harbor",
+                "permission": {
+                    "rw": [
+                        "icloudharbor"
+                    ]
+                }
+            }
+        ]
+    },
+    "port-config": {
+        "protocol-file": "ui/icloudharbor.sc"
+    }
+}

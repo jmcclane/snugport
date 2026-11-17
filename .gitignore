@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+/dist/
+/build/
+/.cache/
+/demo/data/
+/demo/out/
+/demo/*.bak
+/notes/

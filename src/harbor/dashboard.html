@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iCloud Harbor</title>
+<style>
+:root {
+  --bg: #f4f5f7; --card: #fff; --text: #1c2430; --muted: #66707d; --line: #e2e5ea;
+  --accent: #1f6feb; --ok: #1a7f4b; --ok-bg: #e3f5ea; --warn: #9a6200; --warn-bg: #fdf1d3;
+  --bad: #b3261e; --bad-bg: #fde7e5; --idle: #5b6572; --idle-bg: #eceef1;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #12161c; --card: #1b212a; --text: #e6e9ee; --muted: #98a2b0; --line: #2c3440;
+    --accent: #6ea8ff; --ok: #5fd08f; --ok-bg: #173526; --warn: #f0c060; --warn-bg: #3b2e10;
+    --bad: #ff8f86; --bad-bg: #431c19; --idle: #a9b2be; --idle-bg: #2a313b; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: var(--card);
+  border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+header h1 { font-size: 17px; margin: 0; }
+header .ver { color: var(--muted); font-size: 12px; }
+nav { display: flex; gap: 4px; margin-left: auto; }
+nav button { background: none; border: 0; padding: 7px 14px; border-radius: 7px; color: var(--muted);
+  font: inherit; cursor: pointer; }
+nav button.on { background: var(--idle-bg); color: var(--text); font-weight: 600; }
+main { max-width: 1120px; margin: 0 auto; padding: 20px 24px 60px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 0 10px; }
+.banner { padding: 12px 16px; border-radius: 10px; font-weight: 600; margin-bottom: 4px; }
+.banner.ok { background: var(--ok-bg); color: var(--ok); }
+.banner.bad { background: var(--bad-bg); color: var(--bad); }
+.banner.warn { background: var(--warn-bg); color: var(--warn); margin-top: 8px; font-weight: 500; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.card .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.card h3 { margin: 0; font-size: 15px; }
+.sub { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.badge.ok { background: var(--ok-bg); color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); }
+.badge.bad { background: var(--bad-bg); color: var(--bad); }
+.badge.idle { background: var(--idle-bg); color: var(--idle); }
+.bar { height: 6px; background: var(--idle-bg); border-radius: 3px; margin: 10px 0 4px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--ok); }
+.bar.warn i { background: var(--warn); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+input[type=password], input[type=text] { font: inherit; padding: 6px 9px; border: 1px solid var(--line);
+  border-radius: 7px; background: var(--bg); color: var(--text); min-width: 0; flex: 1 1 130px; }
+button.b { font: inherit; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); cursor: pointer; }
+button.b.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (prefers-color-scheme: dark) { button.b.primary { color: #0b1220; } }
+button.b:disabled { opacity: .5; cursor: default; }
+.hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.detail { margin-top: 8px; font-size: 13px; color: var(--bad); overflow-wrap: anywhere; }
+table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line);
+  border-radius: 12px; overflow: hidden; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+td.num { white-space: nowrap; }
+.scroll { overflow-x: auto; }
+textarea { width: 100%; min-height: 420px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text);
+  tab-size: 2; }
+pre { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto;
+  font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 8px 0 0; white-space: pre-wrap; }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 10px 16px; border-radius: 9px;
+  background: var(--text); color: var(--bg); max-width: 90vw; white-space: pre-wrap; display: none; z-index: 9; }
+#toast.bad { background: var(--bad); color: #fff; }
+select { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); }
+#history svg { display: block; width: 100%; height: 180px; }
+#history .bar { fill: var(--accent); }
+#history .hit { fill: transparent; }
+#history .hit:hover + .bar, #history .hit:hover { fill-opacity: .12; }
+#history .hit:hover { fill: var(--text); }
+#history .grid { stroke: var(--line); stroke-width: 1; }
+#history text { fill: var(--muted); font-size: 11px; }
+#history .fail { fill: var(--bad); }
+#histtip { position: absolute; pointer-events: none; display: none; background: var(--text); color: var(--bg);
+  padding: 6px 9px; border-radius: 7px; font-size: 12px; white-space: nowrap; z-index: 5; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { font: inherit; border: 0; background: var(--card); color: var(--muted); padding: 6px 14px; cursor: pointer; }
+.seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .seg button.on { color: #0b1220; } }
+.ctabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.ctabs button { font: inherit; border: 0; background: none; color: var(--muted); padding: 8px 14px; cursor: pointer;
+  border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.ctabs button.on { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.fields input[type=time] { font: inherit; font-size: 14px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); }
+.fgroup { margin-bottom: 22px; }
+.fgroup > h3 { font-size: 15px; margin: 0 0 4px; }
+.fgroup > .sub { margin-bottom: 10px; }
+.item { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; }
+.item .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-weight: 600; }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px 16px; align-items: start; }
+.fields label, .fields .fld { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--muted); }
+.fields label.chk { flex-direction: row; align-items: center; gap: 7px; color: var(--text); font-size: 14px; padding-top: 18px; }
+.fields .wide { grid-column: 1 / -1; }
+.fields input[type=text], .fields input[type=number], .fields select { width: 100%; font: inherit; font-size: 14px; flex: none;
+  padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); }
+.fields input:disabled, .fields select:disabled { opacity: .5; }
+.checks { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text); font-size: 14px; }
+.checks label { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: 14px; }
+.fh { font-size: 11.5px; color: var(--muted); }
+.savebar { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0; margin-top: 4px; border-top: 1px solid var(--line); }
+details.sub { margin-top: 6px; } details.sub summary { cursor: pointer; } details.sub div { margin: 6px 0 0 14px; overflow-wrap: anywhere; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>iCloud Harbor</h1><span class="ver" id="ver"></span>
+  <nav>
+    <button data-tab="overview" class="on">Übersicht</button>
+    <button data-tab="config">Konfiguration</button>
+    <button data-tab="log">Protokoll</button>
+  </nav>
+</header>
+<main>
+  <section id="tab-overview">
+    <div id="banner"></div>
+    <h2>Apple-Konten</h2><div class="grid" id="accounts"></div>
+    <h2>Sync-Jobs <span id="schedctl" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2><div class="scroll" id="jobs"></div>
+    <h2>Verlauf <span class="sub" style="text-transform:none;letter-spacing:0">übertragene Dateien pro Tag, letzte 30 Tage</span></h2>
+    <div class="card">
+      <div class="row" style="margin:0 0 8px"><label class="sub" for="histjob">Job</label>
+        <select id="histjob"><option value="">Alle Jobs</option></select>
+        <span class="sub" id="histsum"></span></div>
+      <div id="history" style="position:relative"></div>
+    </div>
+    <h2>Benachrichtigungen</h2><div class="card" id="channels"></div>
+  </section>
+  <section id="tab-config" class="hidden">
+    <h2>Konfiguration <span class="sub" id="cfgpath" style="text-transform:none;letter-spacing:0"></span></h2>
+    <div class="row" style="margin:0 0 14px">
+      <div class="seg"><button data-mode="form" class="on">Einfach</button><button data-mode="yaml">Erweitert (YAML)</button></div>
+      <span class="sub" id="cfgnote">Beide Ansichten zeigen dieselbe Konfiguration. Gespeichert wird erst mit dem Knopf unten.</span>
+    </div>
+    <div id="cfgform"></div>
+    <div id="cfgyaml" class="hidden">
+      <textarea id="cfgtext" spellcheck="false"></textarea>
+      <div class="hint">Aus dem Formular erzeugte Dateien enthalten nur Werte, die vom Standard abweichen. Eigene Kommentare gehen verloren, sobald im Formular gespeichert wird.</div>
+      <h2>Beispiel mit allen Optionen</h2><pre id="cfgexample"></pre>
+    </div>
+    <pre id="cfgerr" class="hidden"></pre>
+    <div class="row savebar">
+      <button class="b primary" data-act="cfg-save">Prüfen und speichern</button>
+      <button class="b" data-act="cfg-reload">Verwerfen</button>
+      <span class="sub">Die Änderung wird sofort aktiv. Die vorherige Fassung bleibt als .bak erhalten.</span>
+    </div>
+  </section>
+  <section id="tab-log" class="hidden">
+    <h2>Letzte Läufe</h2><div class="scroll" id="runs"></div>
+    <h2>Ereignisse</h2><div class="scroll" id="events"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtTime = ts => ts ? new Date(ts).toLocaleString("de-DE", {dateStyle: "short", timeStyle: "short"}) : "–";
+const fmtDate = ts => ts ? new Date(ts).toLocaleDateString("de-DE") : "–";
+const fmtBytes = n => { const u = ["B","KB","MB","GB","TB"]; let i = 0; n = n || 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + " " + u[i]; };
+
+const ACCOUNT = {
+  ok: ["ok", "Angemeldet"], expiring_soon: ["warn", "Läuft bald ab"], needs_2fa: ["bad", "Code erforderlich"],
+  needs_password: ["bad", "Anmeldung erforderlich"], error: ["bad", "Nicht erreichbar"], unknown: ["idle", "Noch nicht geprüft"] };
+const RUN = { ok: ["ok", "Erfolgreich"], partial: ["warn", "Teilweise"], failed: ["bad", "Fehlgeschlagen"],
+  auth: ["bad", "Anmeldung fehlte"], blocked: ["warn", "Löschbremse"], running: ["idle", "Läuft"],
+  interrupted: ["warn", "Unterbrochen"], cancelled: ["idle", "Abgebrochen"] };
+const badge = (map, key) => { const [cls, label] = map[key] || ["idle", key]; return `<span class="badge ${cls}">${esc(label)}</span>`; };
+const PLAN_KINDS = { original: "Originale", adjusted: "bearbeitete Fassungen", alternative: "RAW-Zweitbilder", live: "Live-Photo-Videos",
+  file: "neue Dateien", replace: "abweichende Dateien (vorhandene wandern in den Papierkorb)" };
+const planLine = s => { const p = s && s.plan ? Object.entries(s.plan) : [];
+  return p.length ? "Geladen würden: " + p.map(([k, n]) => `${n} ${PLAN_KINDS[k] || k}`).join(", ") : ""; };
+const planDetails = s => { const ex = s && s.plan_examples ? Object.entries(s.plan_examples) : [];
+  return ex.length ? `<details class="sub"><summary>${esc(planLine(s))} – Beispiele zeigen</summary>${ex.map(([k, list]) =>
+    `<div><b>${esc(PLAN_KINDS[k] || k)}</b> (Stichprobe)<br>${[...list].sort().map(esc).join("<br>")}</div>`).join("")}</details>` : ""; };
+const statsLine = s => !s || s.seen === undefined ? "" :
+  `${s.downloaded} neu, ${s.updated} aktualisiert, ${s.adopted} übernommen, ${s.skipped} unverändert` +
+  (s.hidden ? `, ${s.hidden} Originale ausgeblendet` : "") + (s.trashed ? `, ${s.trashed} in Papierkorb` : "") + (s.deleted ? `, ${s.deleted} gelöscht` : "") + (s.failed ? `, ${s.failed} fehlgeschlagen` : "") +
+  (s.bytes ? ` · ${fmtBytes(s.bytes)}` : "");
+
+let toastTimer;
+function toast(msg, bad) { const t = $("toast"); t.textContent = msg; t.className = bad ? "bad" : "";
+  t.style.display = "block"; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = "none", bad ? 8000 : 3500); }
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: "POST", body: JSON.stringify(body),
+    headers: {"Content-Type": "application/json", "X-Requested-With": "harbor"} };
+  const res = await fetch(path, opt);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : `Fehler ${res.status}`);
+  return data;
+}
+
+// Replace a section's HTML only when it changed, keeping typed input and focus.
+function patch(el, html) {
+  if (el._html === html) return;
+  const active = document.activeElement, focusId = active && el.contains(active) ? active.id : null, vals = {};
+  el.querySelectorAll("input").forEach(i => { if (i.id) vals[i.id] = i.value; });
+  el.innerHTML = html; el._html = html;
+  for (const id in vals) { const i = $(id); if (i) i.value = vals[id]; }
+  if (focusId && $(focusId)) $(focusId).focus();
+}
+
+function eventsLabel(ev) {
+  if (ev.includes("*")) return "stellt alles zu, was die Konten melden";
+  return "nur: " + ev.join(", ");
+}
+
+function accountCard(a) {
+  const n = esc(a.name), usable = a.state === "ok" || a.state === "expiring_soon";
+  let session = "";
+  if (a.trusted_since && usable) {
+    const pct = Math.max(0, Math.min(100, 100 * a.days_left / a.lifetime_days));
+    session = `<div class="bar ${a.state === "expiring_soon" ? "warn" : ""}"><i style="width:${pct}%"></i></div>
+      <div class="sub">Bestätigt am ${fmtDate(a.trusted_since)} · voraussichtlich gültig bis ${fmtDate(a.expected_expiry)}
+      (noch ${a.days_left} Tage; ${a.lifetime_observed ? "gemessene" : "geschätzte"} Dauer ${a.lifetime_days} Tage)</div>`;
+  }
+  const pw = a.has_password ? "" : `<input type="password" id="pw-${n}" placeholder="Apple-ID-Passwort" autocomplete="off">`;
+  let form;
+  if (a.state === "needs_2fa") {
+    form = `<div class="row"><input type="text" id="code-${n}" inputmode="numeric" maxlength="7" placeholder="6-stelliger Code" autocomplete="one-time-code">
+      <button class="b primary" data-act="code" data-name="${n}">Code bestätigen</button></div>
+      <div class="row">${pw}<button class="b" data-act="login" data-name="${n}">Neuen Code anfordern</button></div>`;
+  } else {
+    form = `<div class="row">${pw}<button class="b ${usable ? "" : "primary"}" data-act="${usable ? "renew" : "login"}" data-name="${n}">
+      ${usable ? "Sitzung jetzt erneuern" : "Anmelden"}</button>
+      <button class="b" data-act="check" data-name="${n}">Jetzt prüfen</button></div>`;
+  }
+  const demo = a.provider !== "fake" ? "" : `<div class="hint">Demo-Konto: Passwort „demo“, Code „123456“.
+    <button class="b" data-act="expire" data-name="${n}">Ablauf simulieren</button></div>`;
+  return `<div class="card"><div class="top"><div><h3>${n}</h3><div class="sub">${esc(a.apple_id)}</div></div>
+    ${badge(ACCOUNT, a.state)}</div>${session}
+    ${a.detail && !usable ? `<div class="detail">${esc(a.detail)}</div>` : ""}
+    <div class="hint">Zuletzt geprüft: ${fmtTime(a.last_check)}${a.last_ok && !usable ? ` · zuletzt in Ordnung: ${fmtTime(a.last_ok)}` : ""}</div>
+    ${form}${demo}</div>`;
+}
+
+function jobsTable(jobs) {
+  if (!jobs.length) return `<div class="card sub">Noch keine Jobs. Lege unter „Konfiguration“ Foto- oder Drive-Jobs an.</div>`;
+  const rows = jobs.map(j => {
+    const n = esc(j.name), r = j.last_run;
+    const queued = j.running && !j.progress;  // claimed, but another job of this account is still running
+    const mode = j.running_dry ? "Testlauf" : "echter Lauf";
+    let st = queued ? `<span class="badge idle">Wartet auf anderen Job · ${mode}</span>` : j.running ? `<span class="badge ${j.running_dry ? "idle" : "warn"}">Läuft · ${mode}</span>` : r ? badge(RUN, r.status) : `<span class="badge idle">Noch nie gelaufen</span>`;
+    if (j.blocked_by_auth && !j.running) st += ` <span class="badge bad">Wartet auf Anmeldung</span>`;
+    if (!j.enabled) st += ` <span class="badge idle">Deaktiviert</span>`;
+    const info = j.running ? statsLine(j.progress) : r ? `${fmtTime(r.finished || r.started)}${r.dry_run ? " (Testlauf)" : ""} · ${statsLine(r.stats)}` : "";
+    const err = (!j.running || queued) && r && r.error ? `<div class="detail">${queued ? "Letzter Lauf: " : ""}${esc(r.error)}</div>` : "";
+    const plan = j.running ? (j.progress && planLine(j.progress) ? `<div class="sub">${esc(planLine(j.progress))}</div>` : "") : r && r.dry_run ? planDetails(r.stats) : "";
+    const off = j.running || j.blocked_by_auth ? "disabled" : "";
+    const force = !j.running && r && r.status === "blocked" ?
+      `<button class="b" data-act="run-force" data-name="${n}" ${off}>Löschungen erlauben</button>` : "";
+    return `<tr><td><b>${n}</b><div class="sub">${j.kind === "photos" ? "Fotos" : "Drive"} · ${esc(j.account)}</div></td>
+      <td>${st}<div class="sub">${esc(info)}</div>${plan}${err}</td>
+      <td class="num">${j.totals.count} Dateien<div class="sub">${fmtBytes(j.totals.bytes)}</div></td>
+      <td><span class="sub">${esc(j.target)}</span><div class="sub">${esc(j.schedule)} · nächster Lauf ${j.blocked_by_auth || !j.enabled || SCHED_PAUSED ? "–" : fmtTime(j.next_due)}</div>
+        <div class="sub">letzter Erfolg: ${fmtTime(j.last_success)}</div></td>
+      <td><div class="row" style="margin:0"><button class="b primary" data-act="run" data-name="${n}" ${off}>Jetzt synchronisieren</button>
+        <button class="b" data-act="run-dry" data-name="${n}" ${off}>Testlauf</button>${force}
+        ${j.running ? `<button class="b" data-act="cancel" data-name="${n}">Abbrechen</button>` : ""}</div></td></tr>`;
+  }).join("");
+  return `<table><tr><th>Job</th><th>Status</th><th>Bestand</th><th>Ziel und Zeitplan</th><th></th></tr>${rows}</table>`;
+}
+
+let SCHED_PAUSED = false;
+function render(s) {
+  SCHED_PAUSED = s.paused;
+  $("ver").textContent = "v" + s.version;
+  let banner = s.healthy ? `<div class="banner ok">Alles in Ordnung</div>` :
+    `<div class="banner bad">Handlungsbedarf: ${esc(s.problems.join(", "))}</div>`;
+  if (s.config_error) banner += `<div class="banner bad">Die Konfigurationsdatei ist ungültig, der Dienst läuft ohne Jobs. Bitte unter „Konfiguration“ korrigieren: ${esc(s.config_error)}</div>`;
+  if (!s.ui_protected) banner += `<div class="banner warn">Das Dashboard ist nicht passwortgeschützt.</div>`;
+  patch($("banner"), banner);
+  patch($("accounts"), s.accounts.length ? s.accounts.map(accountCard).join("") :
+    `<div class="card sub">Noch kein Apple-Konto. Trage es unter „Konfiguration“ ein.</div>`);
+  patch($("jobs"), jobsTable(s.jobs));
+  patch($("schedctl"), s.paused
+    ? `<span class="badge warn">Automatische Läufe angehalten</span> <button class="b" data-act="resume">Fortsetzen</button>`
+    : `<button class="b" data-act="pause">Automatische Läufe anhalten</button>`);
+  patch($("channels"), (s.channels.length ? s.channels.map(c =>
+      `<span class="badge idle">${esc(c.name)}</span> <span class="sub">${esc(eventsLabel(c.events))}</span><br>`).join("") :
+      `<div class="sub">Kein Kanal eingerichtet – ohne Kanal erfährst du nur hier im Dashboard von Problemen.</div>`) +
+    `<div class="row"><button class="b" data-act="notify-test" ${s.channels.length ? "" : "disabled"}>Testnachricht senden</button></div>`);
+  patch($("runs"), `<table><tr><th>Start</th><th>Job</th><th>Status</th><th>Ergebnis</th></tr>${s.runs.map(r =>
+    `<tr><td class="num">${fmtTime(r.started)}</td><td>${esc(r.job)}${r.dry_run ? ' <span class="sub">(Testlauf)</span>' : ""}</td>
+     <td>${badge(RUN, r.status)}</td><td>${esc(statsLine(r.stats))}${r.dry_run ? planDetails(r.stats) : ""}${r.error ? `<div class="detail">${esc(r.error)}</div>` : ""}</td></tr>`).join("")}</table>`);
+  patch($("events"), `<table><tr><th>Zeit</th><th>Bereich</th><th>Meldung</th></tr>${s.events.map(e =>
+    `<tr><td class="num">${fmtTime(e.ts)}</td><td>${esc(e.scope)}</td>
+     <td ${e.level === "error" ? 'style="color:var(--bad)"' : ""}>${esc(e.message)}</td></tr>`).join("")}</table>`);
+}
+
+// --- history chart: one series (files per day), failures marked with a labelled symbol ---
+let historyData = null;
+function niceMax(v) { if (v <= 4) return 4; const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 2, 5, 10]) if (v <= m * p) return m * p; }
+function drawHistory() {
+  const box = $("history"), h = historyData;
+  if (!h) return;
+  const sel = $("histjob"), want = sel.value;
+  const opts = `<option value="">Alle Jobs</option>` + h.jobs.map(j => `<option value="${esc(j)}">${esc(j)}</option>`).join("");
+  if (sel._opts !== opts) { sel.innerHTML = opts; sel._opts = opts; sel.value = h.jobs.includes(want) ? want : ""; }
+  const days = h.days.map(d => { const cells = Object.entries(d.jobs).filter(([j]) => !sel.value || j === sel.value).map(([, c]) => c);
+    return { date: d.date, files: cells.reduce((a, c) => a + c.files, 0), bytes: cells.reduce((a, c) => a + c.bytes, 0),
+             runs: cells.reduce((a, c) => a + c.runs, 0), failed: cells.reduce((a, c) => a + c.failed, 0) }; });
+  const W = 900, H = 180, L = 34, R = 6, T = 14, B = 22, pw = W - L - R, ph = H - T - B;
+  const max = niceMax(Math.max(...days.map(d => d.files), 1)), slot = pw / days.length, bw = Math.max(2, slot - 4);
+  const y = v => T + ph - ph * v / max;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Übertragene Dateien pro Tag">`;
+  for (const g of [0, max / 2, max]) s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}"/><text x="${L - 6}" y="${y(g) + 4}" text-anchor="end">${g}</text>`;
+  days.forEach((d, i) => {
+    const x = L + i * slot + (slot - bw) / 2, top = y(d.files), hgt = T + ph - top;
+    s += `<rect class="hit" data-i="${i}" x="${L + i * slot}" y="${T}" width="${slot}" height="${ph}"/>`;
+    if (d.files) s += `<path class="bar" d="M${x},${T + ph} v${-Math.max(hgt - 3, 0)} q0,-3 3,-3 h${Math.max(bw - 6, 0)} q3,0 3,3 v${Math.max(hgt - 3, 0)} z" pointer-events="none"/>`;
+    if (d.failed) s += `<text class="fail" x="${x + bw / 2}" y="${Math.min(top, T + ph - 4) - 3}" text-anchor="middle" font-weight="700" pointer-events="none">!</text>`;
+    if (i % 5 === 0 || i === days.length - 1) s += `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${d.date.slice(8)}.${d.date.slice(5, 7)}.</text>`;
+  });
+  box.innerHTML = s + `</svg><div id="histtip"></div>`;
+  box._days = days;
+  const tot = days.reduce((a, d) => a + d.files, 0), fails = days.reduce((a, d) => a + d.failed, 0);
+  $("histsum").textContent = `${tot} Dateien, ${fmtBytes(days.reduce((a, d) => a + d.bytes, 0))}, ${days.reduce((a, d) => a + d.runs, 0)} Läufe` + (fails ? `, ${fails} fehlgeschlagen (mit „!“ markiert)` : "");
+}
+async function refreshHistory() { try { const h = await api("/api/history?days=30"); if (JSON.stringify(h) !== JSON.stringify(historyData)) { historyData = h; drawHistory(); } } catch (e) {} }
+$("histjob").addEventListener("change", drawHistory);
+$("history").addEventListener("mousemove", ev => {
+  const tip = $("histtip"), hit = ev.target.closest(".hit");
+  if (!tip) return;
+  if (!hit) { tip.style.display = "none"; return; }
+  const d = $("history")._days[+hit.dataset.i], r = $("history").getBoundingClientRect();
+  tip.textContent = `${new Date(d.date).toLocaleDateString("de-DE")}: ${d.files} Dateien, ${fmtBytes(d.bytes)}, ${d.runs} Läufe` + (d.failed ? `, ${d.failed} fehlgeschlagen` : "");
+  tip.style.display = "block";
+  tip.style.left = Math.min(ev.clientX - r.left + 12, r.width - tip.offsetWidth - 4) + "px";
+  tip.style.top = Math.max(ev.clientY - r.top - 34, 0) + "px";
+});
+$("history").addEventListener("mouseleave", () => { const t = $("histtip"); if (t) t.style.display = "none"; });
+
+async function refresh() {
+  try { render(await api("/api/status")); }
+  catch (e) { patch($("banner"), `<div class="banner bad">Keine Verbindung zum Dienst: ${esc(e.message)}</div>`); }
+}
+
+// ---------------------------------------------------------------------------
+// Configuration: a form ("Einfach") and the YAML text ("Erweitert") are two
+// views of one draft. Switching converts the draft on the server, which also
+// validates it; nothing is saved until "Prüfen und speichern".
+// ---------------------------------------------------------------------------
+const cfg = { mode: "form", form: null, custom: new Set(), tab: 0 };
+const INTERVALS = [[15, "alle 15 Minuten"], [30, "alle 30 Minuten"], [60, "stündlich"], [180, "alle 3 Stunden"],
+  [360, "alle 6 Stunden"], [720, "alle 12 Stunden"], [1440, "täglich"]];
+const ON_DELETE = [["keep", "auf dem NAS behalten"], ["trash", "in den Papierkorb (.harbor-trash) verschieben"], ["delete", "auf dem NAS löschen"]];
+const EVENT_LABELS = [["auth_required", "Anmeldung nötig"], ["auth_expiring", "Sitzung läuft bald ab"], ["auth_restored", "Anmeldung wieder in Ordnung"],
+  ["auth_error", "iCloud nicht erreichbar"], ["sync_failed", "Sync fehlgeschlagen"], ["sync_recovered", "Sync läuft wieder"],
+  ["job_stale", "Job lange ohne Erfolg"], ["delete_brake", "Löschbremse ausgelöst"], ["sync_started", "jeder Start"],
+  ["sync_summary", "jeder Erfolg, mit Zusammenfassung"]];
+const CHANNEL_TYPES = [["email", "E-Mail"], ["synology", "DSM-Benachrichtigung"], ["ntfy", "ntfy"], ["telegram", "Telegram"],
+  ["pushover", "Pushover"], ["discord", "Discord"], ["webhook", "Webhook"], ["log", "nur ins Protokoll"]];
+const CHANNEL_FIELDS = {
+  email: [["host", "SMTP-Server"], ["port", "Port", "number", 587], ["username", "Benutzername"], ["password", "Passwort"],
+          ["from", "Absender (leer = Benutzername)"], ["to", "Empfänger"], ["starttls", "STARTTLS verwenden", "check", true]],
+  ntfy: [["topic", "Topic"], ["server", "Server", "text", "https://ntfy.sh"], ["token", "Zugriffstoken (optional)"]],
+  telegram: [["bot_token", "Bot-Token"], ["chat_id", "Chat-ID"]],
+  pushover: [["app_token", "App-Token"], ["user_key", "User-Key"]],
+  discord: [["webhook_url", "Webhook-URL"]],
+  webhook: [["url", "URL"]],
+  synology: [], log: [],
+};
+const NEW = {
+  accounts: () => ({ name: "", apple_id: "", provider: "pyicloud", password_file: null, china_mainland: false,
+    interval_minutes: 360, daily_at: null, notify: EVENT_LABELS.slice(0, 8).map(e => e[0]) }),
+  photos: () => ({ name: "", account: "", target: "", interval_minutes: null, enabled: true, live_photo_mov_name: "original",
+    library: null, albums: [], folder_template: "{year}/{month}", include_videos: true, live_photo_videos: true, recent: null,
+    redownload_missing: false, versions: ["adjusted"], on_remote_delete: "keep", max_delete_percent: 10, max_delete_count: 50, one_visible_file: true }),
+  drive: () => ({ name: "", account: "", target: "", interval_minutes: null, enabled: true,
+    remote_path: "/", ignore: [".DS_Store", "*.tmp"], on_remote_delete: "trash", max_delete_percent: 10, max_delete_count: 50 }),
+  notifications: () => ({ type: "email", name: null, events: ["*"], port: 587, starttls: true }),
+};
+const fget = path => path.split(".").reduce((o, k) => (o == null ? o : o[k]), cfg.form);
+function fset(path, value) { const ks = path.split("."), last = ks.pop(); ks.reduce((o, k) => o[k], cfg.form)[last] = value; }
+
+// --- field builders: every control carries data-path (where it writes) and data-kind (how) ---
+const hint = h => h ? `<span class="fh">${esc(h)}</span>` : "";
+const fText = (path, label, o = {}) => `<label class="${o.wide ? "wide" : ""}">${esc(label)}
+  <input type="text" data-path="${path}" data-kind="${o.nullable ? "textnull" : "text"}" value="${esc(fget(path) ?? o.d ?? "")}" placeholder="${esc(o.ph || "")}">${hint(o.h)}</label>`;
+const fNum = (path, label, o = {}) => `<label>${esc(label)}
+  <input type="number" min="${o.min ?? 0}" data-path="${path}" data-kind="${o.nullable ? "numnull" : "number"}" value="${esc(fget(path) ?? o.d ?? "")}" ${o.off ? "disabled" : ""}>${hint(o.h)}</label>`;
+const fCheck = (path, label, o = {}) => { const on = o.on ?? true, off = o.off ?? false, v = fget(path) ?? o.d ?? off;
+  return `<label class="chk"><input type="checkbox" data-path="${path}" data-kind="check" data-on='${JSON.stringify(on)}' data-off='${JSON.stringify(off)}' ${v === on ? "checked" : ""}>${esc(label)}</label>`; };
+const fSelect = (path, label, options, o = {}) => `<label class="${o.wide ? "wide" : ""}">${esc(label)}
+  <select data-path="${path}" data-kind="${o.kind || "select"}" ${o.off ? "disabled" : ""}>${options.map(([v, l]) =>
+    `<option value="${esc(v)}" ${String(o.value ?? fget(path)) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>${hint(o.h)}</label>`;
+const fMulti = (path, label, options, o = {}) => `<div class="fld wide">${esc(label)}<div class="checks">${options.map(([v, l]) =>
+  `<label><input type="checkbox" data-path="${path}" data-kind="multi" data-val="${esc(v)}" ${(fget(path) || []).includes(v) ? "checked" : ""} ${o.off ? "disabled" : ""}>${esc(l)}</label>`).join("")}</div>${hint(o.h)}</div>`;
+const fList = (path, label, o = {}) => `<label class="${o.wide ? "wide" : ""}">${esc(label)}
+  <input type="text" data-path="${path}" data-kind="list" value="${esc((fget(path) || []).join(", "))}" placeholder="${esc(o.ph || "")}">${hint(o.h || "mehrere Werte mit Komma trennen")}</label>`;
+// a select of common values plus "eigener Wert", which reveals a free input
+function fPreset(path, label, presets, o = {}) {
+  const v = fget(path), custom = cfg.custom.has(path) || !presets.some(([p]) => String(p) === String(v));
+  const opts = [...presets, ["__custom", "eigener Wert …"]];
+  return fSelect(path, label, opts, { kind: o.number ? "presetnum" : "preset", value: custom ? "__custom" : v }) +
+    (custom ? (o.number ? fNum(path, o.customLabel || label, { min: 1 }) : fText(path, o.customLabel || label, { h: o.h })) : "");
+}
+
+function photoScope(p) { return p.recent != null ? "recent" : (p.albums || []).length || cfg.custom.has("albums:" + p.name) ? "albums" : "all"; }
+
+function renderForm() {
+  const box = $("cfgform"), active = document.activeElement;
+  const focus = active && box.contains(active) && active.dataset.path ? [active.dataset.path, active.dataset.kind, active.dataset.val] : null;
+  drawForm();
+  if (focus) {  // redrawing must not throw the user out of the field they are in
+    const again = [...box.querySelectorAll("[data-path]")].find(e => e.dataset.path === focus[0] && e.dataset.kind === focus[1] && e.dataset.val === focus[2]);
+    if (again) again.focus();
+  }
+}
+
+const section = (title, sub, body) => `<div class="fgroup"><h3>${esc(title)}</h3>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}${body}</div>`;
+const card = body => `<div class="item"><div class="fields">${body}</div></div>`;
+const jobCard = (list, i, title, body) => `<div class="item"><div class="head"><span>${esc(title)}</span>
+  <button class="b" data-del="${list}.${i}">Entfernen</button></div><div class="fields">${body}</div></div>`;
+const deleteFields = (P, j) => j.on_remote_delete !== "keep"
+  ? fNum(`${P}.max_delete_count`, "Löschbremse: höchstens Dateien pro Lauf") + fNum(`${P}.max_delete_percent`, "Löschbremse: höchstens Prozent") : "";
+const ownSchedule = P => fNum(`${P}.interval_minutes`, "Eigener Zeitplan in Minuten", { nullable: true, min: 1, h: "leer = wie das Konto" });
+
+function photoJob(p, i) {
+  const P = `photos.${i}`, scope = photoScope(p), whole = scope === "all";
+  return jobCard("photos", i, p.name || "Neuer Foto-Job",
+    fText(`${P}.name`, "Name des Jobs") + fText(`${P}.target`, "Zielordner auf dem NAS", { ph: "/volume1/icloud-harbor/Fotos" }) +
+    fPreset(`${P}.folder_template`, "Ordnerstruktur", [["{year}/{month}", "Jahr / Monat"], ["{year}/{month}/{day}", "Jahr / Monat / Tag"],
+      ["{year}", "Jahr"], ["{album}", "Album"], ["", "alles in einen Ordner"]], { customLabel: "Vorlage", h: "{year} {month} {day} {album}" }) +
+    fSelect(`${P}.__scope`, "Umfang", [["all", "gesamte Mediathek"], ["recent", "nur die zuletzt hinzugefügten"], ["albums", "bestimmte Alben"]], { kind: "scope", value: scope }) +
+    (scope === "recent" ? fNum(`${P}.recent`, "Anzahl der neuesten Aufnahmen", { min: 1 }) : "") +
+    (scope === "albums" ? fList(`${P}.albums`, "Alben", { ph: "Urlaub, Familie" }) : "") +
+    (p.one_visible_file
+      ? `<div class="fld wide">Bearbeitete Fotos und Videos` + hint("Geladen wird immer die Fassung, die die Fotos-App zeigt: die Bearbeitung, sonst das Original. Zusätzlich Geladenes liegt daneben mit der Endung .original und wird von Synology Photos nicht angezeigt.") + `<div class="checks">` +
+          fCheck(`${P}.__keep_orig`, "Originale bearbeiteter Aufnahmen zusätzlich laden (versteckt)", { d: (p.versions || []).includes("original") }) +
+          fCheck(`${P}.__keep_raw`, "RAW-Zweitbilder zusätzlich laden (versteckt)", { d: (p.versions || []).includes("alternative") }) + `</div></div>`
+      : fMulti(`${P}.versions`, "Welche Fassungen laden (nebeneinander wie bei icloudpd; Ablage nur in der YAML-Ansicht änderbar)",
+          [["original", "Original"], ["adjusted", "bearbeitete Fassung (sonst Original)"], ["alternative", "zweites Bild von RAW+JPEG"]])) +
+    fCheck(`${P}.include_videos`, "Videos laden") + fCheck(`${P}.live_photo_videos`, "Video von Live Photos laden (MOV)") +
+    (p.live_photo_videos && p.one_visible_file === false ? fSelect(`${P}.live_photo_mov_name`, "Name des Live-Photo-Videos", [["original", "IMG_1234.MOV"], ["suffix", "IMG_1234_HEVC.MOV (wie icloudpd)"]]) : "") +
+    fSelect(`${P}.on_remote_delete`, "Wenn ein Foto in iCloud gelöscht wird", ON_DELETE, { off: !whole,
+      h: whole ? "" : "nur wählbar, wenn der Job die gesamte Mediathek umfasst" }) + (whole ? deleteFields(P, p) : "") +
+    fCheck(`${P}.redownload_missing`, "auf dem NAS gelöschte Dateien erneut laden") + ownSchedule(P) + fCheck(`${P}.enabled`, "Job aktiv"));
+}
+function driveJob(j, i) {
+  const D = `drive.${i}`;
+  return jobCard("drive", i, j.name || "Neuer Datei-Job",
+    fText(`${D}.name`, "Name des Jobs") + fText(`${D}.target`, "Zielordner auf dem NAS", { ph: "/volume1/icloud-harbor/Drive" }) +
+    fText(`${D}.remote_path`, "Ordner in iCloud Drive", { h: "/ = alles" }) +
+    fSelect(`${D}.on_remote_delete`, "Wenn eine Datei in iCloud gelöscht wird", ON_DELETE) + deleteFields(D, j) +
+    fList(`${D}.ignore`, "Nicht synchronisieren", { ph: ".DS_Store, *.tmp, Ordner/**", h: "Muster wie bei rclone --exclude, mit Komma getrennt" }) +
+    ownSchedule(D) + fCheck(`${D}.enabled`, "Job aktiv"));
+}
+
+function accountTab(a, i) {
+  const A = `accounts.${i}`, f = cfg.form, daily = a.daily_at != null, all = (a.notify || []).includes("*");
+  const mine = list => f[list].map((j, n) => [j, n]).filter(([j]) => j.account === a.name);
+  const channels = f.notifications.map(c => c.name || (CHANNEL_TYPES.find(t => t[0] === c.type) || [0, c.type])[1]);
+  return section("Konto", "Angemeldet wird in der Übersicht.", card(
+      fText(`${A}.name`, "Kurzname", { ph: "z. B. john", h: "frei wählbar" }) + fText(`${A}.apple_id`, "Apple-ID (E-Mail)") +
+      fText(`${A}.password_file`, "Passwortdatei (optional)", { nullable: true, h: "leer = Passwort im Dashboard eingeben, bleibt nur im Speicher" }) +
+      fCheck(`${A}.provider`, "Demo-Konto ohne Apple", { on: "fake", off: "pyicloud" }) + fCheck(`${A}.china_mainland`, "Konto in Festlandchina"))) +
+    section("Zeitplan", "Gilt für alle Jobs dieses Kontos.", card(
+      fSelect(`${A}.__sched`, "Wann synchronisieren", [["interval", "in festen Abständen"], ["daily", "einmal täglich zu einer Uhrzeit"]], { kind: "sched", value: daily ? "daily" : "interval" }) +
+      (daily ? `<label>Uhrzeit<input type="time" data-path="${A}.daily_at" data-kind="text" value="${esc(a.daily_at)}"></label>`
+             : fPreset(`${A}.interval_minutes`, "Abstand", INTERVALS, { number: true, customLabel: "Abstand in Minuten" })))) +
+    section("Fotos", "Jeder Job lädt die Mediathek dieses Kontos in einen Ordner.",
+      mine("photos").map(([p, n]) => photoJob(p, n)).join("") + `<button class="b" data-addjob="photos" data-acct="${i}">+ Foto-Job hinzufügen</button>`) +
+    section("Dateien (iCloud Drive)", "Jeder Job lädt einen iCloud-Drive-Ordner dieses Kontos in einen Ordner.",
+      mine("drive").map(([j, n]) => driveJob(j, n)).join("") + `<button class="b" data-addjob="drive" data-acct="${i}">+ Datei-Job hinzufügen</button>`) +
+    section("Benachrichtigungen", channels.length ? `Zustellung über: ${channels.join(", ")} (einstellbar unter „Kanäle und Überwachung“).`
+        : "Noch kein Kanal eingerichtet – unter „Kanäle und Überwachung“ anlegen.", card(
+      fCheck(`${A}.__all`, "alles melden", { on: true, off: false, d: all }) + (all ? "" : fMulti(`${A}.notify`, "Melden bei", EVENT_LABELS)))) +
+    `<button class="b" data-delacct="${i}">Konto „${esc(a.name || "ohne Namen")}“ mit seinen Jobs entfernen</button>`;
+}
+
+function globalTab() {
+  const f = cfg.form;
+  const channels = f.notifications.map((c, i) => { const N = `notifications.${i}`;
+    const typeLabel = (CHANNEL_TYPES.find(t => t[0] === c.type) || [0, c.type])[1];
+    const extra = (CHANNEL_FIELDS[c.type] || []).map(([k, l, kind, d]) =>
+      kind === "check" ? fCheck(`${N}.${k}`, l, { d }) : kind === "number" ? fNum(`${N}.${k}`, l, { d }) : fText(`${N}.${k}`, l, { d })).join("");
+    const narrowed = (c.events || []).includes("*") ? "" : `<div class="fld wide"><span class="fh">Dieser Kanal stellt nur zu: ${esc((c.events || []).join(", "))} (in der YAML-Ansicht änderbar).</span></div>`;
+    return jobCard("notifications", i, c.name || typeLabel,
+      fSelect(`${N}.type`, "Art", CHANNEL_TYPES, { kind: "channeltype" }) + fText(`${N}.name`, "Bezeichnung (optional)", { nullable: true }) + extra + narrowed); }).join("");
+  return section("Kanäle", "Wohin Meldungen zugestellt werden. Was gemeldet wird, legt jedes Konto selbst fest.",
+      channels + `<button class="b" data-add="notifications">+ Kanal hinzufügen</button>`) +
+    section("Überwachung", "Wann geprüft und gewarnt wird.", card(
+      fPreset("auth.check_interval_minutes", "Apple-Sitzung prüfen", INTERVALS, { number: true, customLabel: "Abstand in Minuten" }) +
+      fNum("auth.session_lifetime_days", "Erwartete Sitzungsdauer in Tagen", { min: 1, h: "Schätzwert, bis Harbor die echte Dauer gemessen hat" }) +
+      fNum("auth.warn_days_before_expiry", "Vorwarnung: Tage vor dem Ablauf") +
+      fNum("auth.reminder_interval_hours", "Erinnerung alle … Stunden", { min: 1 }) +
+      fNum("stale_after_hours", "Alarm, wenn ein Job so viele Stunden keinen Erfolg hatte", { min: 1 })));
+}
+
+function drawForm() {
+  const f = cfg.form, box = $("cfgform");
+  if (!f) { box.innerHTML = ""; return; }
+  if (cfg.tab !== "global" && !f.accounts[cfg.tab]) cfg.tab = f.accounts.length ? 0 : "global";
+  const tabs = f.accounts.map((a, i) => `<button data-ctab="${i}" class="${cfg.tab === i ? "on" : ""}">${esc(a.name || "Neues Konto")}</button>`).join("") +
+    `<button data-add="accounts">+ Konto</button><button data-ctab="global" class="${cfg.tab === "global" ? "on" : ""}">Kanäle und Überwachung</button>`;
+  box.innerHTML = `<div class="ctabs">${tabs}</div>` + (cfg.tab === "global" ? globalTab() : accountTab(f.accounts[cfg.tab], cfg.tab));
+}
+
+function formInput(el, rerender) {
+  const path = el.dataset.path, kind = el.dataset.kind;
+  if (!path) return;
+  const [list, idx, key] = path.split(".");
+  if (kind === "text") {
+    if (/^accounts\.\d+\.name$/.test(path)) {  // keep the jobs of a renamed account attached to it
+      const old = fget(path);
+      if (old) for (const j of [...cfg.form.photos, ...cfg.form.drive]) if (j.account === old) j.account = el.value;
+    }
+    fset(path, el.value);
+  } else if (kind === "textnull") fset(path, el.value.trim() || null);
+  else if (kind === "number") { if (el.value !== "") fset(path, Number(el.value)); }
+  else if (kind === "numnull") fset(path, el.value === "" ? null : Number(el.value));
+  else if (kind === "sched") { const a = cfg.form.accounts[idx]; a.daily_at = el.value === "daily" ? (a.daily_at || "02:00") : null; }
+  else if (kind === "list") fset(path, el.value.split(",").map(v => v.trim()).filter(Boolean));
+  else if (kind === "select") fset(path, el.value);
+  else if (kind === "check") {
+    const v = JSON.parse(el.checked ? el.dataset.on : el.dataset.off);
+    if (key === "__all") cfg.form.accounts[idx].notify = v ? ["*"] : EVENT_LABELS.slice(0, 8).map(e => e[0]);
+    else if (key === "__keep_orig" || key === "__keep_raw") {
+      const p = cfg.form.photos[idx], want = new Set([...(p.versions || []), "adjusted"]), which = key === "__keep_orig" ? "original" : "alternative";
+      v ? want.add(which) : want.delete(which);
+      p.versions = ["adjusted", "original", "alternative"].filter(x => want.has(x));
+    }
+    else fset(path, v);
+  } else if (kind === "multi") {
+    const cur = new Set(fget(path) || []);
+    el.checked ? cur.add(el.dataset.val) : cur.delete(el.dataset.val);
+    fset(path, [...cur]);
+  } else if (kind === "preset" || kind === "presetnum") {
+    if (el.value === "__custom") cfg.custom.add(path);
+    else { cfg.custom.delete(path); fset(path, kind === "presetnum" ? Number(el.value) : el.value); }
+  } else if (kind === "scope") {
+    const p = cfg.form.photos[idx];
+    cfg.custom.delete("albums:" + p.name);
+    if (el.value === "recent") { p.recent = p.recent || 500; p.albums = []; }
+    else if (el.value === "albums") { p.recent = null; cfg.custom.add("albums:" + p.name); }
+    else { p.recent = null; p.albums = []; }
+    if (el.value !== "all") p.on_remote_delete = "keep";  // deletions can only be mirrored for the whole library
+  } else if (kind === "channeltype") {
+    const old = cfg.form.notifications[idx];
+    cfg.form.notifications[idx] = { type: el.value, name: old.name, events: old.events };
+    for (const [k, , , d] of CHANNEL_FIELDS[el.value] || []) if (d !== undefined) cfg.form.notifications[idx][k] = d;
+  }
+  if (rerender) renderForm();
+}
+
+function showMode() {
+  document.querySelectorAll(".seg button").forEach(b => b.classList.toggle("on", b.dataset.mode === cfg.mode));
+  $("cfgform").classList.toggle("hidden", cfg.mode !== "form");
+  $("cfgyaml").classList.toggle("hidden", cfg.mode !== "yaml");
+}
+function cfgError(msg) { $("cfgerr").textContent = msg || ""; $("cfgerr").classList.toggle("hidden", !msg); }
+async function setMode(mode) {
+  if (mode === cfg.mode) return;
+  try {
+    if (mode === "yaml") $("cfgtext").value = (await api("/api/config/to-text", { form: cfg.form })).text;
+    else { cfg.form = (await api("/api/config/to-form", { text: $("cfgtext").value })).form; cfg.custom.clear(); renderForm(); }
+    cfg.mode = mode; cfgError(""); showMode();
+  } catch (e) { cfgError(e.message); toast("Die Ansicht lässt sich erst wechseln, wenn die Konfiguration gültig ist.", true); }
+}
+async function loadConfig() {
+  const c = await api("/api/config");
+  $("cfgpath").textContent = c.path; $("cfgtext").value = c.text; $("cfgexample").textContent = c.example;
+  cfg.form = c.form; cfg.custom.clear(); cfgError("");
+  if (!c.form) { cfg.mode = "yaml"; cfgError("Diese Datei lässt sich nur in der erweiterten Ansicht bearbeiten: " + c.form_error); }
+  renderForm(); showMode();
+}
+
+const acct = name => "/api/accounts/" + encodeURIComponent(name);
+const job = name => "/api/jobs/" + encodeURIComponent(name) + "/run";
+const ACTIONS = {
+  async login(name) { const pw = $("pw-" + name); await api(acct(name) + "/login", {password: pw && pw.value || null});
+    if (pw) pw.value = ""; toast("Anmeldung gestartet – bitte den Code vom Apple-Gerät eingeben."); },
+  async renew(name) {
+    if (!confirm("Die aktuelle Sitzung wird beendet und Apple fragt nach einem neuen Code. Die Sync-Jobs pausieren, bis du den Code eingegeben hast. Hast du ein Apple-Gerät zur Hand?")) return;
+    await ACTIONS.login(name); },
+  async code(name) { const c = $("code-" + name); await api(acct(name) + "/2fa", {code: c.value}); c.value = ""; toast("Konto ist angemeldet."); },
+  async check(name) { await api(acct(name) + "/check", {}); toast("Sitzung geprüft."); },
+  async expire(name) { await api(acct(name) + "/simulate-expiry", {}); toast("Ablauf simuliert."); },
+  async run(name) { await api(job(name), {}); toast("Sync gestartet."); },
+  async "run-dry"(name) { await api(job(name), {dry_run: true}); toast("Testlauf gestartet – es wird nichts verändert."); },
+  async pause() { await api("/api/scheduler", {paused: true}); toast("Angehalten: Jobs starten nur noch von Hand. Bereits laufende Jobs laufen weiter."); },
+  async resume() { await api("/api/scheduler", {paused: false}); toast("Automatische Läufe laufen wieder nach Zeitplan."); },
+  async cancel(name) { await api("/api/jobs/" + encodeURIComponent(name) + "/cancel", {}); toast("Wird abgebrochen – der Job endet nach der Datei, an der er gerade arbeitet."); },
+  async "run-force"(name) {
+    if (!confirm("Alle in iCloud fehlenden Dateien dieses Jobs entfernen (je nach Job-Einstellung Papierkorb oder Löschen)?")) return;
+    await api(job(name), {allow_deletes: true}); toast("Sync mit erlaubten Löschungen gestartet."); },
+  async "notify-test"() { const r = await api("/api/notify/test", {});
+    const bad = r.deliveries.filter(d => !d.ok);
+    toast(r.deliveries.map(d => `${d.channel}: ${d.ok ? "gesendet" : "Fehler – " + d.error}`).join("\n"), bad.length > 0); },
+  async "cfg-save"() {
+    try { await api("/api/config", cfg.mode === "form" ? {form: cfg.form} : {text: $("cfgtext").value});
+      const mode = cfg.mode; await loadConfig(); if (cfg.form) { cfg.mode = mode; showMode(); }
+      toast("Konfiguration gespeichert und aktiv."); }
+    catch (e) { cfgError(e.message); throw e; } },
+  async "cfg-reload"() { await loadConfig(); },
+};
+
+document.addEventListener("click", async ev => {
+  const tab = ev.target.closest("[data-tab]");
+  if (tab) {
+    document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b === tab));
+    for (const t of ["overview", "config", "log"]) $("tab-" + t).classList.toggle("hidden", t !== tab.dataset.tab);
+    if (tab.dataset.tab === "config") loadConfig().catch(e => toast(e.message, true));
+    return;
+  }
+  const mode = ev.target.closest("[data-mode]");
+  if (mode) { setMode(mode.dataset.mode); return; }
+  const ctab = ev.target.closest("[data-ctab]");
+  if (ctab) { cfg.tab = ctab.dataset.ctab === "global" ? "global" : +ctab.dataset.ctab; renderForm(); return; }
+  const add = ev.target.closest("[data-add]");
+  if (add) { const list = add.dataset.add; cfg.form[list].push(NEW[list]());
+    if (list === "accounts") cfg.tab = cfg.form.accounts.length - 1; renderForm(); return; }
+  const addjob = ev.target.closest("[data-addjob]");
+  if (addjob) { const job = NEW[addjob.dataset.addjob](); job.account = cfg.form.accounts[+addjob.dataset.acct].name;
+    if (!job.account) { toast("Bitte zuerst dem Konto einen Kurznamen geben.", true); return; }
+    cfg.form[addjob.dataset.addjob].push(job); renderForm(); return; }
+  const delacct = ev.target.closest("[data-delacct]");
+  if (delacct) { const i = +delacct.dataset.delacct, name = cfg.form.accounts[i].name;
+    if (!confirm("Konto und seine Jobs aus der Konfiguration entfernen? Bereits geladene Dateien bleiben auf dem NAS.")) return;
+    cfg.form.photos = cfg.form.photos.filter(j => j.account !== name); cfg.form.drive = cfg.form.drive.filter(j => j.account !== name);
+    cfg.form.accounts.splice(i, 1); cfg.tab = 0; renderForm(); return; }
+  const del = ev.target.closest("[data-del]");
+  if (del) { const [list, i] = del.dataset.del.split("."); cfg.form[list].splice(+i, 1); renderForm(); return; }
+  const btn = ev.target.closest("[data-act]");
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  try { await ACTIONS[btn.dataset.act](btn.dataset.name); }
+  catch (e) { toast(e.message, true); }
+  finally { btn.disabled = false; refresh(); }
+});
+// text fields update the draft while typing; everything else also redraws (fields may appear or vanish)
+const TYPED = ["text", "textnull", "number", "numnull", "list"];
+$("cfgform").addEventListener("input", ev => { if (TYPED.includes(ev.target.dataset.kind)) formInput(ev.target, false); });
+$("cfgform").addEventListener("change", ev => {
+  if (TYPED.includes(ev.target.dataset.kind)) {
+    formInput(ev.target, false);
+    setTimeout(renderForm, 250);  // titles and account lists follow; delayed so a click that ended the edit still lands
+  } else formInput(ev.target, true);
+});
+document.addEventListener("keydown", ev => {
+  if (ev.key !== "Enter" || ev.target.tagName !== "INPUT") return;
+  const row = ev.target.closest(".row");
+  const btn = row && row.querySelector("[data-act]");
+  if (btn) btn.click();
+});
+
+refresh();
+refreshHistory();
+setInterval(refresh, 4000);
+setInterval(refreshHistory, 30000);
+</script>
+</body>
+</html>

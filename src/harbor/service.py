@@ -1,0 +1,363 @@
+"""Ties everything together: auth checks, job runs, scheduling, watchdog."""
+
+from __future__ import annotations
+
+import getpass
+import logging
+import os
+import threading
+from datetime import datetime, timedelta
+from typing import Any, Callable
+
+from . import __version__
+from .auth import AuthManager
+from .config import Config, DriveJob, PhotosJob
+from .notify import Notifier
+from .providers import Provider, make_provider
+from .providers.base import AuthRequired, ProviderError
+from .state import State, iso, parse, utcnow
+from .sync import Cancelled, DeleteBrake, sync_drive, sync_photos
+from .sync.common import new_stats
+
+log = logging.getLogger("harbor.service")
+
+GOOD = ("ok", "partial")
+FAIL_THROTTLE = timedelta(hours=6)
+STALE_THROTTLE = timedelta(hours=24)
+TICK_SECONDS = 20
+
+
+def _fmt_bytes(n: int) -> str:
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1024 or unit == "TB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+    return str(n)
+
+
+class JobBusy(Exception):
+    pass
+
+
+class Service:
+    def __init__(
+        self,
+        cfg: Config,
+        state: State | None = None,
+        providers: dict[str, Provider] | None = None,
+        notifier: Notifier | None = None,
+        clock: Callable[[], datetime] = utcnow,
+    ):
+        self.cfg = cfg
+        self.clock = clock
+        self.state = state or State(cfg.data_dir / "harbor.db")
+        self.notifier = notifier or Notifier(cfg.notifications, self.state, clock=clock)
+        self.notifier.accounts = {a.name: a for a in cfg.accounts}
+        self.providers = {a.name: (providers or {}).get(a.name) or make_provider(a, cfg.data_dir)
+                          for a in cfg.accounts}
+        self.auth = {
+            a.name: AuthManager(a, self.providers[a.name], self.state, self.notifier, cfg.auth, clock)
+            for a in cfg.accounts
+        }
+        self.jobs = {j.name: j for j in cfg.jobs}
+        self.started = clock()
+        self._running: set[str] = set()
+        self.progress: dict[str, dict] = {}  # live stats of running jobs
+        self._cancel: set[str] = set()  # jobs the user asked to stop
+        self._dry: dict[str, bool] = {}  # running/waiting job -> is it a test run
+        self._guard = threading.Lock()
+
+    # --- jobs ---------------------------------------------------------------
+    def _claim(self, name: str, dry_run: bool = False) -> None:
+        with self._guard:
+            if name in self._running:
+                kind = "ein Testlauf" if self._dry.get(name) else "ein echter Lauf"
+                raise JobBusy(f"Für '{name}' läuft oder wartet bereits {kind}.")
+            self._running.add(name)
+            self._dry[name] = dry_run
+
+    # Automatic runs can be held in the dashboard, e.g. while a new setup is still being
+    # tried out with test runs. Survives restarts. Manual runs and test runs still work.
+    @property
+    def paused(self) -> bool:
+        return self.state.setting("scheduler_paused") == "1"
+
+    def set_paused(self, paused: bool) -> None:
+        self.state.set_setting("scheduler_paused", "1" if paused else "0")
+        self.state.event("info", "scheduler", "Automatische Läufe angehalten." if paused else "Automatische Läufe fortgesetzt.")
+
+    def run_job(self, name: str, dry_run: bool = False, allow_deletes: bool = False) -> dict[str, Any]:
+        """Run one job now (blocking). Returns the finished run record."""
+        self._claim(name, dry_run)
+        return self._run_claimed(name, dry_run, allow_deletes)
+
+    def start_job(self, name: str, dry_run: bool = False, allow_deletes: bool = False) -> threading.Thread:
+        """Run one job in a background thread. Raises JobBusy if it is already running."""
+        self._claim(name, dry_run)
+
+        def work() -> None:
+            try:
+                self._run_claimed(name, dry_run, allow_deletes)
+            except AuthRequired as exc:
+                self.state.event("error", f"job:{name}", f"Nicht gestartet: {exc}")
+            except Exception as exc:
+                log.exception("job %s could not be started", name)
+                self.state.event("error", f"job:{name}", f"Nicht gestartet: {exc}")
+
+        t = threading.Thread(target=work, name=f"job-{name}", daemon=True)
+        t.start()
+        return t
+
+    def cancel_job(self, name: str) -> bool:
+        """Ask a running or waiting job to stop. It ends after the file it is working on."""
+        with self._guard:
+            if name not in self._running:
+                return False
+            self._cancel.add(name)
+            return True
+
+    def _run_claimed(self, name: str, dry_run: bool, allow_deletes: bool) -> dict[str, Any]:
+        job = self.jobs[name]
+        auth = self.auth[job.account]
+        try:
+            with auth.lock:  # one iCloud session per account -> one job at a time
+                if (not auth.usable or not auth.loaded) and auth.check() not in ("ok", "expiring_soon"):
+                    raise AuthRequired(f"Konto '{job.account}' ist nicht angemeldet ({auth.current}).")
+                if not auth.loaded:
+                    raise AuthRequired(f"Die Sitzung von '{job.account}' konnte nicht geladen werden: "
+                                       "iCloud ist gerade nicht erreichbar.")
+                return self._execute(job, auth, dry_run, allow_deletes)
+        finally:
+            with self._guard:
+                self._running.discard(name)
+                self._cancel.discard(name)
+
+    def _execute(self, job: PhotosJob | DriveJob, auth: AuthManager, dry_run: bool, allow_deletes: bool) -> dict:
+        run_id = self.state.start_run(job.name, dry_run, self.clock())
+        prev = self.state.runs(job.name, 2)
+        prev_status = prev[1]["status"] if len(prev) > 1 else None
+        stats = self.progress[job.name] = new_stats()
+        status, error = "ok", ""
+        stop = lambda: job.name in self._cancel
+        began = self.clock()
+        if not dry_run:
+            self.notifier.send("sync_started", f"Sync gestartet: {job.name}",
+                               f"{'Fotos' if isinstance(job, PhotosJob) else 'Drive'} von Konto {job.account} nach {job.target}.",
+                               account=job.account)
+        try:
+            if not job.target.parent.is_dir():
+                # e.g. volume not mounted: creating it would fill the system partition
+                raise OSError(f"Der übergeordnete Ordner von {job.target} existiert nicht (Volume nicht eingehängt?).")
+            job.target.mkdir(exist_ok=True)
+            if not os.access(job.target, os.R_OK | os.W_OK | os.X_OK):
+                # Checked up front: otherwise every single download fails with the same error.
+                raise OSError(
+                    f"Keine Lese- und Schreibrechte auf {job.target}. Der Dienst läuft als Benutzer "
+                    f"'{getpass.getuser()}'; dieser braucht Lesen/Schreiben auf dem Ordner.")
+            for attempt in (1, 2):
+                try:
+                    if isinstance(job, PhotosJob):
+                        sync_photos(job, auth.provider, self.state, dry_run, stats, allow_deletes, stop)
+                    else:
+                        sync_drive(job, auth.provider, self.state, dry_run, allow_deletes, stats, stop)
+                    break
+                except AuthRequired:
+                    # Sessions can drop in the middle of a long run. Renew silently once
+                    # (stored token, or password if available) and carry on where it stopped;
+                    # everything transferred so far is already recorded.
+                    if attempt == 2 or auth.check() not in ("ok", "expiring_soon"):
+                        raise
+                    self.state.event("info", f"job:{job.name}", "Sitzung während des Laufs erneuert, Lauf wird fortgesetzt.")
+            if stats["failed"]:
+                status, error = "partial", f"{stats['failed']} Dateien fehlgeschlagen"
+        except Cancelled:
+            status, error = "cancelled", "Vom Benutzer abgebrochen."
+        except AuthRequired as exc:
+            status, error = "auth", str(exc)
+        except DeleteBrake as exc:
+            status, error = "blocked", str(exc)
+        except (ProviderError, OSError) as exc:
+            status, error = "failed", str(exc)
+        except Exception as exc:  # keep the scheduler alive, but make it visible
+            log.exception("job %s crashed", job.name)
+            status, error = "failed", f"{type(exc).__name__}: {exc}"
+        self.progress.pop(job.name, None)
+        stats["seconds"] = round((self.clock() - began).total_seconds())
+        self.state.finish_run(run_id, status, stats, error, self.clock())
+        self.state.event("info" if status in (*GOOD, "cancelled") else "error", f"job:{job.name}",
+                         f"Lauf {status}{' (Testlauf)' if dry_run else ''}. {error}".strip())
+        self._after_run(job, auth, status, error, stats, prev_status, dry_run)
+        return self.state.runs(job.name, 1)[0]
+
+    def _after_run(self, job, auth, status, error, stats, prev_status, dry_run) -> None:
+        key = f"sync:{job.name}:failed"
+        if status == "auth":
+            auth.check()  # flips the account state and sends the auth alert
+        elif status == "blocked":
+            self.notifier.send("delete_brake", f"Löschbremse ausgelöst: {job.name}", error,
+                               key=f"sync:{job.name}:brake", min_interval=FAIL_THROTTLE, account=job.account)
+        elif status == "failed" or status == "partial":
+            detail = "; ".join(stats.get("errors", [])[:3])
+            self.notifier.send("sync_failed", f"Sync fehlgeschlagen: {job.name}",
+                               f"{error}{' - ' + detail if detail else ''}", key=key, min_interval=FAIL_THROTTLE,
+                               account=job.account)
+        if status == "ok" and not dry_run:
+            if self.state.notif_last(key) or prev_status in ("failed", "partial", "blocked"):
+                self.notifier.send("sync_recovered", f"Sync läuft wieder: {job.name}",
+                                   "Der letzte Lauf war erfolgreich.", account=job.account)
+            self.notifier.clear(f"sync:{job.name}:")
+            self.notifier.send(
+                "sync_summary", f"Sync erfolgreich: {job.name}",
+                f"{stats['downloaded']} neu, {stats['updated']} aktualisiert, {stats['skipped']} unverändert, "
+                f"{stats['trashed']} in den Papierkorb, {stats['deleted']} gelöscht. "
+                f"{_fmt_bytes(stats['bytes'])} geladen in {stats['seconds']} s.", account=job.account)
+
+    def schedule_text(self, job) -> str:
+        acct = self.cfg.account(job.account)
+        if job.interval_minutes is None and acct.daily_at:
+            return f"täglich um {acct.daily_at}"
+        minutes = job.interval_minutes or acct.interval_minutes
+        return f"alle {minutes // 60} h" if minutes % 60 == 0 else f"alle {minutes} min"
+
+    def next_due(self, name: str) -> datetime | None:
+        """When the scheduler will start the job next (None = disabled).
+
+        The schedule is the account's (an interval, or a daily time), unless
+        the job sets its own interval.
+        """
+        job = self.jobs[name]
+        if not job.enabled:
+            return None
+        last = self.state.last_run(name, include_dry=False)
+        if not last:
+            return self.started
+        acct = self.cfg.account(job.account)
+        started, failed = parse(last["started"]), last["status"] not in (*GOOD, "cancelled")
+        if job.interval_minutes is None and acct.daily_at:
+            if failed:
+                return started + timedelta(minutes=30)  # do not wait a whole day after a failure
+            local = started.astimezone()
+            hour, minute = map(int, acct.daily_at.split(":"))
+            due = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            return due if due > local else due + timedelta(days=1)
+        wait = timedelta(minutes=job.interval_minutes or acct.interval_minutes)
+        if failed:
+            wait = max(timedelta(minutes=5), wait / 4)  # retry failed runs sooner
+        return started + wait
+
+    # --- periodic work --------------------------------------------------------
+    def check_auth_if_due(self) -> None:
+        every = timedelta(minutes=self.cfg.auth.check_interval_minutes)
+        for mgr in self.auth.values():
+            last = parse(mgr.row["last_check"])
+            if mgr.loaded and last is not None and self.clock() - last < every:
+                continue  # (a freshly started process always loads the stored session first)
+            if not mgr.lock.acquire(blocking=False):
+                continue  # a job of this account is running; it reports auth loss itself
+            try:
+                mgr.check()
+            except Exception:
+                log.exception("auth check for %s crashed", mgr.name)
+            finally:
+                mgr.lock.release()
+
+    def watchdog(self) -> None:
+        """Alert when a job has silently stopped succeeding."""
+        limit = timedelta(hours=self.cfg.stale_after_hours)
+        for job in self.jobs.values():
+            if not job.enabled or self.paused:
+                continue
+            good = [r for r in (self.state.last_run(job.name, s, include_dry=False) for s in GOOD) if r]
+            ref = max((parse(r["finished"]) for r in good), default=None)
+            if ref is None:
+                first = self.state._all("SELECT MIN(started) AS s FROM runs WHERE job=?", (job.name,))[0]["s"]
+                ref = parse(first) or self.started
+            age = self.clock() - ref
+            if age > limit:
+                self.notifier.send(
+                    "job_stale", f"Job ohne erfolgreichen Lauf: {job.name}",
+                    f"'{job.name}' hatte seit {age.days} Tagen {age.seconds // 3600} Stunden keinen erfolgreichen "
+                    f"Lauf. Kontostatus: {self.auth[job.account].current}.",
+                    key=f"stale:{job.name}", min_interval=STALE_THROTTLE, account=job.account)
+            else:
+                self.notifier.clear(f"stale:{job.name}")
+
+    def tick(self, wait: bool = True) -> None:
+        """One scheduler pass. Due jobs run in their own threads so that a
+        long sync of one account never delays checks for the others."""
+        self.check_auth_if_due()
+        now = self.clock()
+        threads = []
+        for name, job in ({} if self.paused else self.jobs).items():
+            due = self.next_due(name)
+            if due is None or due > now or name in self._running or not self.auth[job.account].usable:
+                continue
+            try:
+                threads.append(self.start_job(name))
+            except JobBusy:
+                pass
+        if wait:
+            for t in threads:
+                t.join()
+        self.watchdog()
+
+    # --- dashboard ------------------------------------------------------------
+    def history(self, days: int = 30) -> dict[str, Any]:
+        """Per local calendar day and job: files transferred, bytes, runs, failed runs."""
+        today = self.clock().astimezone().date()
+        dates = [today - timedelta(days=n) for n in range(days - 1, -1, -1)]
+        table = {d.isoformat(): {} for d in dates}
+        start = datetime.combine(dates[0], datetime.min.time()).astimezone()
+        for run in self.state.runs_since(start):
+            day = parse(run["started"]).astimezone().date().isoformat()
+            if day not in table:
+                continue
+            cell = table[day].setdefault(run["job"], {"files": 0, "bytes": 0, "runs": 0, "failed": 0})
+            stats = run["stats"]
+            cell["files"] += stats.get("downloaded", 0) + stats.get("updated", 0)
+            cell["bytes"] += stats.get("bytes", 0)
+            cell["runs"] += 1
+            cell["failed"] += run["status"] != "ok"  # also runs where only some files failed
+        return {"jobs": list(self.jobs), "days": [{"date": d, "jobs": jobs} for d, jobs in table.items()]}
+
+    @property
+    def busy(self) -> bool:
+        return bool(self._running)
+
+    def status(self) -> dict[str, Any]:
+        jobs = []
+        for name, job in self.jobs.items():
+            last = self.state.last_run(name)
+            good = [r for r in (self.state.last_run(name, s, include_dry=False) for s in GOOD) if r]
+            jobs.append({
+                "name": name,
+                "kind": job.kind,
+                "account": job.account,
+                "target": str(job.target),
+                "enabled": job.enabled,
+                "schedule": self.schedule_text(job),
+                "running": name in self._running,
+                "running_dry": self._dry.get(name, False) if name in self._running else None,
+                "progress": self.progress.get(name),
+                "blocked_by_auth": not self.auth[job.account].usable,
+                "next_due": iso(self.next_due(name)),
+                "last_run": last,
+                "last_success": max((r["finished"] for r in good), default=None),
+                "totals": self.state.item_totals(name),
+            })
+        accounts = [m.snapshot() for m in self.auth.values()]
+        problems = [a["name"] for a in accounts if a["state"] not in ("ok", "expiring_soon", "unknown")]
+        problems += [j["name"] for j in jobs if j["last_run"] and j["last_run"]["status"] in ("failed", "blocked")]
+        return {
+            "version": __version__,
+            "now": iso(self.clock()),
+            "started": iso(self.started),
+            "paused": self.paused,
+            "healthy": not problems,
+            "problems": problems,
+            "accounts": accounts,
+            "jobs": jobs,
+            "channels": [{"name": c.name or c.type, "type": c.type, "events": c.events} for c in self.cfg.notifications],
+            "events": self.state.events(60),
+            "runs": self.state.runs(limit=25),
+        }
