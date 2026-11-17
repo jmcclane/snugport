@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from harbor.providers.base import AuthRequired, ProviderError, RemoteFile
+from harbor.providers.base import AuthRequired, PhotoVersion, ProviderError, RemoteFile
 from harbor.sync.common import safe_join
 
 
@@ -1742,3 +1742,93 @@ def test_an_archive_from_an_earlier_version_opens_and_gets_the_date_column(tmp_p
     st.put_item("fotos", "AB", "e", "2026/01/ab.jpg", 4)  # another asset whose id starts the same
     assert sorted(it["key"] for it in st.asset_items("fotos", "A")) == ["A", "A:live"]
     State(path)  # opening it again does not try to add the column twice
+
+
+# --- deletions: on the NAS and in iCloud -------------------------------------------------
+def test_a_file_deleted_on_the_nas_stays_deleted_when_the_photo_changes_in_icloud(env, tmp_path):
+    env.sign_in()
+    env.svc.run_job("fotos")
+    gone = tmp_path / "photos/2026/01/IMG_1001.HEIC"
+    gone.unlink()
+    env.provider.photos[1].etag = "v2-1"  # changed in iCloud
+    stats = env.svc.run_job("fotos")["stats"]
+    assert (stats["downloaded"], stats["updated"]) == (0, 0) and not gone.exists()
+    # the switch brings it back, in its current form
+    env.svc.jobs["fotos"].redownload_missing = True
+    assert env.svc.run_job("fotos")["stats"]["updated"] == 1 and gone.exists()
+
+
+def test_an_edit_of_a_photo_deleted_on_the_nas_is_not_loaded(tmp_path):
+    from conftest import Env
+
+    env = Env(tmp_path, photos=[{"name": "fotos", "account": "ben", "target": str(tmp_path / "photos")}])
+    env.sign_in()
+    env.svc.run_job("fotos")
+    (tmp_path / "photos/2026/01/IMG_1001.HEIC").unlink()  # the whole asset: it has just this file
+    kept = env.provider.photos[4]
+    for photo in (env.provider.photos[1], kept):  # both edited on the phone afterwards
+        photo.extra["adjusted"] = PhotoVersion(photo.filename, 1234, "adj-new")
+    stats = env.svc.run_job("fotos")["stats"]
+    assert names(tmp_path / "photos", "IMG_1001") == []
+    # the photo that is still there gets its edit as usual, its original steps aside
+    assert names(tmp_path / "photos", "IMG_1004") == ["IMG_1004.HEIC", "IMG_1004.HEIC.original"] and stats["downloaded"] == 1
+    assert (tmp_path / "photos/2026/02/IMG_1004.HEIC").stat().st_size == 1234
+
+
+def test_a_full_run_counts_files_missing_on_the_nas_and_the_stock_leaves_them_out(env, tmp_path):
+    env.sign_in()
+    first = env.svc.run_job("fotos")["stats"]
+    job = lambda: env.svc.status()["jobs"][0]
+    assert first["missing"] == 0 and job()["missing"] == 0
+    count, size = job()["totals"]["count"], job()["totals"]["bytes"]
+    gone = tmp_path / "photos/2026/01/IMG_1001.HEIC"
+    lost = gone.stat().st_size
+    gone.unlink()
+    assert env.svc.run_job("fotos")["stats"]["missing"] == 1
+    assert job()["missing"] == 1 and job()["totals"] == {"count": count - 1, "bytes": size - lost}
+    # a run over the newest assets does not look, and keeps what the last full run found
+    env.svc.jobs["fotos"].recent = 3
+    assert "missing" not in env.svc.run_job("fotos")["stats"] and job()["missing"] == 1
+    # loaded again: nothing is missing any more
+    env.svc.jobs["fotos"].recent, env.svc.jobs["fotos"].redownload_missing = None, True
+    assert env.svc.run_job("fotos")["stats"]["missing"] == 0 and job()["totals"]["count"] == count
+
+
+def test_deletions_in_icloud_are_followed_on_full_runs_only(tmp_path):
+    env = _recent_env(tmp_path, full_every_days=7, on_remote_delete="trash")
+    env.sign_in()
+    env.svc.run_job("fotos")  # the first run is a full one
+    old = tmp_path / "photos/2026/01/IMG_1001.HEIC"
+    env.provider.photos = [p for p in env.provider.photos if p.id != "asset-0001"]
+    env.clock.advance(days=1)
+    short = env.svc.run_job("fotos")["stats"]
+    # the short run sees the newest five only: everything else is "not listed", not "deleted"
+    assert not short["full"] and short["trashed"] == 0 and old.exists()
+    env.clock.advance(days=6)
+    full = env.svc.run_job("fotos")["stats"]
+    assert full["full"] and full["trashed"] == 1 and not old.exists()
+    assert names(tmp_path / "photos/.harbor-trash", "IMG_1001") == ["IMG_1001.HEIC.trashed"]
+
+
+def test_the_delete_guard_also_holds_on_the_full_run_of_a_short_job(tmp_path):
+    env = _recent_env(tmp_path, full_every_days=7, on_remote_delete="delete", max_delete_count=2)
+    env.sign_in()
+    env.svc.run_job("fotos")  # the first run is a full one
+    env.provider.photos = env.provider.photos[10:]
+    result = env.svc.run_job("fotos", full=True)
+    assert result["status"] != "ok" and "fehlen in iCloud" in result["error"]
+    assert (tmp_path / "photos/2026/01/IMG_1001.HEIC").exists()
+
+
+def test_a_file_gone_on_the_nas_and_in_icloud_is_forgotten_not_counted_as_missing(env, tmp_path):
+    env.sign_in()
+    env.svc.run_job("fotos")
+    job = lambda: env.svc.status()["jobs"][0]
+    count = job()["totals"]["count"]
+    env.provider.photos = [p for p in env.provider.photos if p.id not in ("asset-0001", "asset-0002")]
+    (tmp_path / "photos/2026/01/IMG_1001.HEIC").unlink()
+    stats = env.svc.run_job("fotos")["stats"]
+    assert stats["missing"] == 0 and job()["missing"] == 0 and job()["totals"]["count"] == count - 1
+    # the other photo deleted in iCloud is kept, file and entry (on_remote_delete: keep)
+    assert (tmp_path / "photos/2026/01/IMG_1002.HEIC").exists() and env.state.item("fotos", "asset-0002")
+    assert env.state.item("fotos", "asset-0001") is None

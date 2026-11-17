@@ -147,7 +147,7 @@ def test_config_roundtrip_and_reload(client, rt, tmp_path):
     ("notifications:\n  - {type: ntfy, events: [bogus]}", "bogus"),
     ("accounts:\n  - {name: a, apple_id: b}\nphotos:\n  - {name: p, account: a, target: /tmp/p, recent: 5, albums: [X]}",
      "cannot be combined"),
-    ("accounts:\n  - {name: a, apple_id: b}\nphotos:\n  - {name: p, account: a, target: /tmp/p, recent: 5, on_remote_delete: delete}",
+    ("accounts:\n  - {name: a, apple_id: b}\nphotos:\n  - {name: p, account: a, target: /tmp/p, albums: [X], on_remote_delete: delete}",
      "whole library"),
     ("accounts:\n  - {name: a, apple_id: b}\nphotos:\n  - {name: p, account: a, target: /tmp/p, versions: [huge]}",
      "versions"),

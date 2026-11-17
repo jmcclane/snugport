@@ -411,7 +411,8 @@ function jobsTable(jobs) {
     const force = !j.running && r && r.status === "blocked" ?
       `<button class="b" data-act="run-force" data-name="${n}" ${off}>Löschungen erlauben</button>` : "";
     return `<div class="job"><div><div class="name">${n}</div><div class="sub">${j.kind === "photos" ? "Fotos" : "Drive"} · ${esc(j.account)}</div>
-        <div class="stock" style="margin-top:8px">${j.totals.count.toLocaleString("de-DE")} Dateien</div><div class="sub">${fmtBytes(j.totals.bytes)}</div></div>
+        <div class="stock" style="margin-top:8px">${j.totals.count.toLocaleString("de-DE")} Dateien</div><div class="sub">${fmtBytes(j.totals.bytes)}</div>${j.missing
+          ? `<div class="sub" title="Beim letzten vollständigen Abgleich nicht mehr im Ordner gefunden. Sie zählen nicht zum Bestand.">${j.missing.toLocaleString("de-DE")} auf dem NAS gelöscht</div>` : ""}</div>
       <div>${st}${prog}<div class="sub" style="margin-top:6px">${esc(info)}</div>${plan}${err}</div>
       <div><div class="sub path" title="${esc(j.target)}">${esc(shortPath(j.target))}</div><div class="sub">${esc(j.schedule)} · nächster Lauf ${j.blocked_by_auth || !j.enabled || SCHED_PAUSED ? "–" : fmtTime(j.next_due)}</div>
         <div class="sub">letzter Erfolg: ${fmtTime(j.last_success)}</div>${full}</div>
@@ -626,9 +627,13 @@ function photoJob(p, i) {
     fCheck(`${P}.include_videos`, "Videos laden") + fCheck(`${P}.live_photo_videos`, "Video von Live Photos laden (MOV)") +
     (p.live_photo_videos && p.one_visible_file === false ? fSelect(`${P}.live_photo_mov_name`, "Name des Live-Photo-Videos", [["original", "IMG_1234.MOV"], ["suffix", "IMG_1234_HEVC.MOV (wie icloudpd)"]]) : "") +
     group("Löschungen") +
-    fSelect(`${P}.on_remote_delete`, "Wenn ein Foto in iCloud gelöscht wird", ON_DELETE, { off: !whole,
-      h: whole ? "" : "nur wählbar, wenn der Job die gesamte Mediathek umfasst" }) + (whole ? deleteFields(P, p) : "") +
+    fSelect(`${P}.on_remote_delete`, "Wenn ein Foto in iCloud gelöscht wird", ON_DELETE, { off: scope === "albums",
+      h: scope === "albums" ? "nicht wählbar bei bestimmten Alben: ein Album zeigt nie die gesamte Mediathek"
+        : scope === "recent" && p.on_remote_delete !== "keep" ? (p.full_every_days ? "wirkt nur beim vollständigen Abgleich, nicht bei den kurzen Läufen"
+          : "wirkt nur beim vollständigen Abgleich – der läuft hier nie von selbst, nur über „Vollständig abgleichen“") : "" }) +
+    (scope === "albums" ? "" : deleteFields(P, p)) +
     fCheck(`${P}.redownload_missing`, "auf dem NAS gelöschte Dateien erneut laden") +
+    hint("aus: Was auf dem NAS gelöscht wurde, bleibt gelöscht, auch wenn das Foto später in iCloud bearbeitet wird.") +
     group("Zeitplan") + ownSchedule(P, p), true);
 }
 function driveJob(j, i) {
@@ -743,7 +748,7 @@ function formInput(el, rerender) {
     if (el.value === "recent") { p.recent = p.recent || 500; p.albums = []; }
     else if (el.value === "albums") { p.recent = p.full_every_days = null; cfg.custom.add("albums:" + p.name); }
     else { p.recent = p.full_every_days = null; p.albums = []; }
-    if (el.value !== "all") p.on_remote_delete = "keep";  // deletions can only be mirrored for the whole library
+    if (el.value === "albums") p.on_remote_delete = "keep";  // an album never shows the whole library, so deletions cannot be told
   } else if (kind === "channeltype") {
     const old = cfg.form.notifications[idx];
     cfg.form.notifications[idx] = { type: el.value, name: old.name, events: old.events };

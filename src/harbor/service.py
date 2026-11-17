@@ -138,6 +138,14 @@ class Service:
             self._cancel.add(name)
             return True
 
+    def _stock(self, name: str) -> dict[str, Any]:
+        """What is in the folder: the files Harbor knows, less those found missing on the last full run."""
+        totals = self.state.item_totals(name)
+        missing, missing_bytes = map(int, self.state.setting(f"missing:{name}", "0 0").split())
+        missing = min(missing, totals["count"])
+        return {"missing": missing,
+                "totals": {"count": totals["count"] - missing, "bytes": max(0, totals["bytes"] - missing_bytes)}}
+
     def last_full(self, name: str) -> datetime | None:
         """When a photo job last went through the whole library and finished."""
         return parse(self.state.setting(f"last_full:{name}"))
@@ -221,6 +229,7 @@ class Service:
         stats["seconds"] = round((self.clock() - began).total_seconds())
         if stats.get("full") and status in GOOD and not dry_run:
             self.state.set_setting(f"last_full:{job.name}", iso(self.clock()))
+            self.state.set_setting(f"missing:{job.name}", f"{stats.get('missing', 0)} {stats.get('missing_bytes', 0)}")
         self.state.finish_run(run_id, status, stats, error, self.clock())
         self.state.event("info" if status in (*GOOD, "cancelled") else "error", f"job:{job.name}",
                          f"Lauf {status}{' (Testlauf)' if dry_run else ''}. {error}".strip())
@@ -406,7 +415,7 @@ class Service:
                 "full_due": self.full_due(job),
                 "last_run": last,
                 "last_success": max((r["finished"] for r in good), default=None),
-                "totals": self.state.item_totals(name),
+                **self._stock(name),
             })
         accounts = [m.snapshot() for m in self.auth.values()]
         problems = [a["name"] for a in accounts if a["state"] not in ("ok", "expiring_soon", "unknown")]

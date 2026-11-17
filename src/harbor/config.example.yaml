@@ -40,9 +40,11 @@ photos:
     # versions: [adjusted, original, alternative]  # + RAW-Zweitbilder
     # one_visible_file: false      # Sonderfall: Original und Bearbeitung nebeneinander wie bei icloudpd
     # on_remote_delete: keep       # keep = Archiv, trash = in .harbor-trash, delete = loeschen
+    #                              # (nicht mit albums; mit recent nur beim vollstaendigen Abgleich)
     # recent: 500                  # nur die N zuletzt hinzugefuegten (nicht zusammen mit albums)
     # full_every_days: 7           # mit recent: trotzdem alle N Tage die ganze Mediathek abgleichen
-    # redownload_missing: false    # lokal geloeschte Dateien erneut laden
+    # redownload_missing: false    # false = was auf dem NAS geloescht wurde, bleibt geloescht
+    #                              # (auch wenn das Foto spaeter in iCloud bearbeitet wird)
 
 drive:
   - name: drive

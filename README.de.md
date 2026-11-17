@@ -26,7 +26,12 @@ nötig ist, und zeigt alles in einem Dashboard.
 - **Drive** als Download-Spiegel, einschließlich App-Ordnern wie Pages.
 - **Löschungen sind wählbar** pro Job (`on_remote_delete`): `keep` (bleibt auf dem NAS; Standard
   bei Fotos), `trash` (wandert nach `.harbor-trash/`; Standard bei Drive) oder `delete`. Eine
-  **Löschbremse** stoppt Läufe, die auffällig viel entfernen würden.
+  **Löschbremse** stoppt Läufe, die auffällig viel entfernen würden. Ein Foto-Job mit kurzen
+  Läufen vollzieht Löschungen nur bei seinen vollständigen Abgleichen nach.
+- **Auf dem NAS gelöscht bleibt gelöscht:** Ein von Hand aus dem Ordner entferntes Foto wird
+  nicht erneut geladen, auch wenn es später in iCloud bearbeitet wird (`redownload_missing`
+  kehrt das um). Das Dashboard zeigt, wie viele Dateien beim letzten vollständigen Abgleich
+  fehlten.
 - **Änderungen in iCloud** an schon geladenen Dateien werden erkannt und neu geladen. Ein
   korrigiertes Aufnahmedatum verschiebt die Dateien eines Fotos in den passenden Ordner.
 - **Kurze tägliche Läufe:** Ein Foto-Job kann nur die zuletzt hinzugefügten Aufnahmen prüfen

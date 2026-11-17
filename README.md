@@ -26,7 +26,11 @@ needed, and shows everything in a dashboard.
 - **Drive** as a download mirror, including app folders such as Pages.
 - **Deletions are your choice** per job (`on_remote_delete`): `keep` (stays on the NAS; default
   for photos), `trash` (moves to `.harbor-trash/`; default for Drive) or `delete`. A **delete
-  guard** stops runs that would remove an unusual amount.
+  guard** stops runs that would remove an unusual amount. A photo job with short runs follows
+  deletions on its full runs only.
+- **Deleted on the NAS stays deleted:** a photo removed from the folder by hand is not loaded
+  again, even if it is edited in iCloud later (`redownload_missing` turns that around). The
+  dashboard shows how many files the last full run found missing.
 - **Changes in iCloud** to files already downloaded are detected and downloaded again. A
   corrected capture date moves a photo's files to the matching folder.
 - **Short daily runs:** a photo job can look at the most recently added items only and still

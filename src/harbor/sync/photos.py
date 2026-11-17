@@ -146,12 +146,24 @@ def sync_photos(job: PhotosJob, provider: Provider, state: State, dry_run: bool 
             stats["seen"] = stats["skipped"] = 0
     stats["skipped"] = max(0, stats["skipped"] - again)
 
-    if job.on_remote_delete != "keep":
-        # Config validation guarantees a complete listing here (no recent, no albums).
+    if stats["full"] and job.on_remote_delete != "keep":
+        # Only a complete listing can tell "deleted" from "not listed": a run over the newest
+        # assets leaves deletions to the next full one. (Config validation rules out albums.)
         known = state.items(job.name)
         gone = {k: v for k, v in known.items() if k.split(":")[0] not in seen}
         check_delete_brake(job, len(gone), len(known), allow_deletes)
         remove_gone(job, state, gone, stats, dry_run)
+    elif stats["full"] and not job.albums and not dry_run:
+        # Kept although gone from iCloud - but a file that is gone here as well can never
+        # come back, so its entry goes: "missing" below counts what could still be loaded.
+        for key, it in state.items(job.name).items():
+            if key.split(":")[0] not in seen and not safe_join(job.target, it["path"]).is_file():
+                state.delete_item(job.name, key)
+    if stats["full"]:
+        # Files that were removed from the folder by hand. Looked up on full runs only:
+        # it takes one disk access per file.
+        missing = [it for it in state.items(job.name).values() if not safe_join(job.target, it["path"]).is_file()]
+        stats["missing"], stats["missing_bytes"] = len(missing), sum(it["size"] for it in missing)
     return stats
 
 
@@ -386,6 +398,18 @@ def _hide(job, state, stats, dry_run, key, folder, hidden_name, folders) -> None
     stats["hidden"] = stats.get("hidden", 0) + 1
 
 
+def _removed_here(job, state, asset: str, item: dict | None) -> bool:
+    """Was this file, or the whole asset it would join, deleted from the folder by hand?
+
+    What someone removed stays removed, also when the photo is edited in iCloud later:
+    neither a changed file nor a new one of the same asset (the edit) is loaded then.
+    """
+    if item:
+        return not safe_join(job.target, item["path"]).exists()
+    items = state.asset_items(job.name, asset)
+    return bool(items) and not any(safe_join(job.target, it["path"]).exists() for it in items)
+
+
 def _one(job, provider, state, stats, track, dry_run, photo, key, folder, name, size, etag, how, folders) -> str | None:
     etag = f"{etag}:{size}"
     item = state.item(job.name, key)
@@ -393,6 +417,9 @@ def _one(job, provider, state, stats, track, dry_run, photo, key, folder, name, 
         if not job.redownload_missing or safe_join(job.target, item["path"]).exists():
             stats["skipped"] += 1
             return item["path"]
+    elif not job.redownload_missing and _removed_here(job, state, photo.id, item):
+        stats["skipped"] += 1
+        return item["path"] if item else None
     adopt = False
     if item:
         rel = item["path"]

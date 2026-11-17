@@ -139,9 +139,10 @@ class PhotosJob(_JobBase):
         # Only the library as a whole has a "recently added" index.
         if self.recent and self.albums:
             raise ValueError("'recent' cannot be combined with 'albums'")
-        if self.on_remote_delete != "keep" and (self.recent or self.albums):
-            # A partial listing cannot tell "deleted" from "not listed".
-            raise ValueError("'on_remote_delete' other than 'keep' needs the whole library (no 'recent', no 'albums')")
+        if self.on_remote_delete != "keep" and self.albums:
+            # An album never lists the whole library, so "deleted" cannot be told from "not in it".
+            # With 'recent', deletions are followed on the full runs only.
+            raise ValueError("'on_remote_delete' other than 'keep' needs the whole library (no 'albums')")
         return self
 
 
