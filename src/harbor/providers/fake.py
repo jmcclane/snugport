@@ -6,7 +6,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
 
-from .base import AuthRequired, AuthStatus, LoginFailed, PhotoVersion, ProviderError, RemoteFile, RemotePhoto
+from .base import (AuthRequired, AuthStatus, LoginFailed, PhotoVersion, ProviderError, RemoteFile, RemotePhoto,
+                   StaleLinks)
 
 DEMO_CODE = "123456"
 DEMO_PASSWORD = "demo"
@@ -21,6 +22,9 @@ class FakeProvider:
         self.trust_valid = False  # device trust still valid: password login needs no 2FA
         self.fail_downloads = False
         self.unreachable = False
+        self.listings = 0  # how often the photo library was listed
+        self.stale_until_listing = 0  # downloads answer "410 Gone" until the library was listed more often than this
+        self.stale_ids: set[str] | None = None  # ... for these assets only (None: all)
         base = datetime(2026, 1, 5, 9, 30, tzinfo=timezone.utc)
         self.photos: list[RemotePhoto] = []
         for i in range(photos):
@@ -102,6 +106,7 @@ class FakeProvider:
     # --- photos -----------------------------------------------------------
     def iter_photos(self, library: str | None, album: str | None, newest_first: bool = False) -> Iterator[RemotePhoto]:
         self._need_auth()
+        self.listings += 1
         ids = set(self.albums[album]) if album else None
         if album and album not in self.albums:
             raise ProviderError(f"album not found: {album}")
@@ -114,6 +119,8 @@ class FakeProvider:
         self._need_auth()
         if self.fail_downloads:
             raise ProviderError("download failed (simulated)")
+        if self.listings <= self.stale_until_listing and (self.stale_ids is None or photo.id in self.stale_ids):
+            raise StaleLinks(f"Download-Adresse nicht mehr gültig (HTTP 410): {photo.filename}")
         size = photo.live_video_size if live_video else photo.size
         if version != "original":
             size = photo.extra[version + "_live" if live_video else version].size

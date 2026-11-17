@@ -38,8 +38,8 @@ nötig ist, und zeigt alles in einem Dashboard.
 - **Benachrichtigungen** per E-Mail, DSM, ntfy, Telegram, Pushover, Discord oder Webhook: immer
   bei Problemen, auf Wunsch auch bei jedem Start und bei jedem erfolgreichen Lauf mit Zahlen.
 - **Watchdog:** Meldung, wenn ein Job 48 Stunden lang keinen erfolgreichen Lauf hatte.
-- **Dashboard** (Port 8477): Konten, Sitzungsalter, Jobs mit Live-Fortschritt, Verlaufsgrafik
-  der letzten 30 Tage, Läufe, Ereignisse und Testlauf.
+- **Dashboard** (Port 8477): Konten, Sitzungsalter, Jobs mit Live-Fortschritt, Verlauf der
+  letzten 30 Tage mit den Läufen jedes Tages, Ereignisse und Testlauf.
 - **Konfiguration per Formular** (ein Tab pro Konto) oder als YAML in der erweiterten Ansicht.
   Beide zeigen dieselbe Konfiguration.
 

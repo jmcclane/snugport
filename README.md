@@ -39,7 +39,7 @@ needed, and shows everything in a dashboard.
   problems, optionally for every start and every successful run with its numbers.
 - **Watchdog:** an alert when a job has had no successful run for 48 hours.
 - **Dashboard** (port 8477): accounts, session age, jobs with live progress, a 30-day history
-  chart, runs, events and a dry run.
+  with each day's runs, events and a dry run.
 - **Configuration by form** (one tab per account) or as YAML in the advanced view. Both show
   the same configuration.
 

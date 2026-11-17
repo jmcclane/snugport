@@ -5,10 +5,22 @@ All methods are blocking; the service calls them in worker threads.
 
 from __future__ import annotations
 
+import html
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterator, Protocol
+
+
+def short_error(text: str, limit: int = 300) -> str:
+    """Make an error text fit for a person: Apple sometimes answers with a whole
+    HTML page, which says nothing and buries the status code in front of it."""
+    if re.search(r"<(!doctype|html|head|body)\b", text, re.I):
+        text = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", text)
+        text = html.unescape(re.sub(r"(?s)<[^>]*>", " ", text))
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
 class ProviderError(Exception):
@@ -25,6 +37,10 @@ class LoginFailed(ProviderError):
 
 class Throttled(ProviderError):
     """Apple is refusing or slowing requests for now (HTTP 503/429, ACCESS_DENIED)."""
+
+
+class StaleLinks(ProviderError):
+    """A download address from the listing is no longer valid (HTTP 410). A fresh listing has new ones."""
 
 
 class AccountBusy(ProviderError):

@@ -247,9 +247,128 @@ def test_history_aggregates_runs_per_day_and_job(client, rt):
     assert h["jobs"] == ["fotos", "drive"] and len(h["days"]) == 7
     assert all(d["jobs"] == {} for d in h["days"][:-1])
     today = h["days"][-1]["jobs"]
-    assert today["fotos"] == {"files": 28, "bytes": 65842, "runs": 1, "failed": 0}
-    assert today["drive"] == {"files": 4, "bytes": 57, "runs": 2, "failed": 1}
+    assert {k: today["fotos"][k] for k in ("files", "bytes", "runs", "failed")} == {"files": 28, "bytes": 65842, "runs": 1, "failed": 0}
+    assert {k: today["drive"][k] for k in ("files", "bytes", "runs", "failed")} == {"files": 4, "bytes": 57, "runs": 2, "failed": 1}
+    assert not today["fotos"]["last_failed"] and today["drive"]["last_failed"]
+    assert today["drive"]["last"] > today["fotos"]["last"]  # which run was the day's last one, over all jobs
     assert len(client.get("/api/history?days=9999").json()["days"]) == 366
+
+
+def test_history_tells_good_runs_from_bad_ones_and_a_day_that_ended_well(client, rt):
+    """Two failed runs and then a good one must not look like a failed day."""
+    sign_in(client)
+    provider = rt.service.providers["ben"]
+    provider.fail_downloads = True
+    client.post("/api/jobs/drive/run", json={}, headers=H)
+    wait_idle(rt)
+    provider.fail_downloads = False
+    client.post("/api/jobs/drive/run", json={}, headers=H)
+    wait_idle(rt)
+    day = client.get("/api/history?days=1").json()["days"][0]["jobs"]["drive"]
+    assert (day["runs"], day["failed"], day["last_failed"]) == (2, 1, False)
+    assert (day["files"], day["files_failed"]) == (4, 4)  # 4 could not be loaded by the first run, 4 arrived with the second
+
+    provider.files["neu.txt"] = b"x"
+    original = provider.download_drive_file
+    provider.download_drive_file = lambda f, dest: (_ for _ in ()).throw(OSError("disk")) if f.path == "neu.txt" else original(f, dest)
+    provider.files["auch-neu.txt"] = b"yy"
+    client.post("/api/jobs/drive/run", json={}, headers=H)
+    wait_idle(rt)
+    day = client.get("/api/history?days=1").json()["days"][0]["jobs"]["drive"]
+    # the file that arrived counts as arrived although its run did not end well; the other one could not be loaded
+    assert (day["files"], day["files_failed"], day["failed"], day["last_failed"]) == (5, 5, 2, True)
+
+
+def test_a_run_that_broke_off_late_still_counts_what_it_brought(client, rt):
+    """A run that fails after hours and tens of thousands of files must not turn its whole day into a warning."""
+    sign_in(client)
+    st = rt.service.state
+    run_id = st.start_run("fotos")
+    st.finish_run(run_id, "failed", {"downloaded": 71503, "failed": 20}, "20 Downloads in Folge fehlgeschlagen")
+    day = client.get("/api/history?days=1").json()["days"][0]["jobs"]["fotos"]
+    today = client.get("/api/history?days=1").json()["days"][0]
+    assert (day["files"], day["files_failed"], day["failed"], day["last_failed"]) == (71503, 20, 1, True)
+    # the day's runs are listed for a closer look, without the long lists a run keeps
+    (run,) = today["runs"]
+    assert (run["job"], run["status"], run["error"]) == ("fotos", "failed", "20 Downloads in Folge fehlgeschlagen")
+    assert run["stats"] == {"downloaded": 71503, "failed": 20} and run["started"] and run["finished"]
+
+
+def test_history_lists_runs_without_their_error_lists(client, rt):
+    sign_in(client)
+    rt.service.providers["ben"].fail_downloads = True
+    client.post("/api/jobs/drive/run", json={}, headers=H)
+    wait_idle(rt)
+    (run,) = client.get("/api/history?days=1").json()["days"][0]["runs"]
+    assert run["stats"]["failed"] == 4 and not {"errors", "plan", "plan_examples"} & set(run["stats"])
+
+
+def test_a_run_the_user_stopped_is_not_a_failed_run(client, rt):
+    sign_in(client)
+    run_id = rt.service.state.start_run("drive")
+    rt.service.state.finish_run(run_id, "cancelled", {"downloaded": 3}, "Vom Benutzer abgebrochen.")
+    day = client.get("/api/history?days=1").json()["days"][0]["jobs"]["drive"]
+    assert (day["files"], day["files_failed"], day["failed"], day["last_failed"]) == (3, 0, 0, False)
+
+
+def test_clearing_the_log_leaves_the_history_and_the_other_way_round(client, rt):
+    sign_in(client)
+    for _ in range(3):
+        client.post("/api/jobs/drive/run", json={}, headers=H)
+        wait_idle(rt)
+    assert client.post("/api/events/clear").status_code == 403  # like every change: not from a foreign page
+    assert client.post("/api/events/clear", headers=H).json() == {"ok": True}
+    s = client.get("/api/status").json()
+    assert s["events"] == [] and len(s["runs"]) == 3
+    assert client.get("/api/history?days=1").json()["days"][0]["jobs"]["drive"]["runs"] == 3
+
+    last_success = s["jobs"][1]["last_success"]
+    assert client.post("/api/history/clear", headers=H).json() == {"ok": True}
+    s = client.get("/api/status").json()
+    assert client.get("/api/history?days=1").json()["days"][0]["jobs"] == {}
+    # what the schedule and the watchdog read stays: the job's last run
+    assert len(s["runs"]) == 1 and s["jobs"][1]["last_success"] == last_success
+    assert [e["message"] for e in s["events"]] == ["Verlauf gelöscht."]
+    client.post("/api/jobs/drive/run", json={}, headers=H)
+    wait_idle(rt)
+    assert client.get("/api/history?days=1").json()["days"][0]["jobs"]["drive"]["runs"] == 1  # new runs count again
+
+
+def test_clearing_the_history_keeps_a_running_run_and_the_last_good_one(rt):
+    st = rt.service.state
+    good = st.start_run("drive"); st.finish_run(good, "ok", {})
+    bad = st.start_run("drive"); st.finish_run(bad, "failed", {})
+    old = st.start_run("fotos"); st.finish_run(old, "ok", {})
+    running = st.start_run("fotos")
+    rt.service.clear_history()
+    assert {r["id"] for r in st.runs()} == {good, bad, old, running}
+    extra = st.start_run("drive"); st.finish_run(extra, "failed", {})
+    rt.service.clear_history()
+    assert {r["id"] for r in st.runs()} == {good, extra, old, running}
+
+
+def test_events_older_than_90_days_are_dropped(rt):
+    from datetime import timedelta
+
+    from harbor.state import iso, utcnow
+
+    st = rt.service.state
+    st.clear_events()
+    st._exec("INSERT INTO events (ts, level, scope, message) VALUES (?,?,?,?)", (iso(utcnow() - timedelta(days=91)), "info", "x", "alt"))
+    st._exec("INSERT INTO events (ts, level, scope, message) VALUES (?,?,?,?)", (iso(utcnow() - timedelta(days=89)), "info", "x", "jung"))
+    st.event("info", "x", "neu")
+    assert [e["message"] for e in st.events()] == ["neu", "jung"]
+
+
+def test_errors_shown_in_the_dashboard_are_also_in_the_service_log(client, rt, caplog):
+    rt.service.providers["ben"].unreachable = True
+    with caplog.at_level("WARNING", logger="harbor.web"):
+        assert client.post("/api/accounts/ben/login", json={"password": "demo"}, headers=H).status_code == 502
+        rt.service.providers["ben"].unreachable = False
+        assert client.post("/api/accounts/ben/login", json={"password": "falsch"}, headers=H).status_code == 400
+    assert "/api/accounts/ben/login: iCloud error: iCloud not reachable" in caplog.text
+    assert "/api/accounts/ben/login: sign-in rejected: wrong password" in caplog.text
+    assert client.get("/api/status").json()["accounts"][0]["login_error"] == "wrong password"
 
 
 # --- form view <-> YAML -----------------------------------------------------------

@@ -197,3 +197,39 @@ def test_reason_for_a_rejected_session_is_shown(env):
     assert env.auth.check() == "needs_2fa"
     assert "nicht mehr als vertrauenswürdig" in env.auth.snapshot()["detail"]
     assert "nicht mehr als vertrauenswürdig" in env.sent[-1]["message"]
+
+
+def test_a_failed_sign_in_stays_visible_until_one_works(env):
+    """The dashboard shows the answer to a click for seconds; what Apple said must not be gone after that."""
+    from harbor.providers.base import ProviderError
+
+    def apple_says_no(password, fresh=False):
+        raise ProviderError("PyiCloudAPIResponseException: <html><body><h1>Service Unavailable</h1>" + "x " * 4000 + "</body></html>")
+
+    working = env.provider.login
+    env.provider.login = apple_says_no
+    with pytest.raises(ProviderError):
+        env.auth.login("demo")
+    snap = env.auth.snapshot()
+    assert snap["login_error"].startswith("PyiCloudAPIResponseException: Service Unavailable")
+    assert len(snap["login_error"]) <= 300 and "<" not in snap["login_error"] and snap["login_error_at"]
+    assert any(e["message"].startswith("Anmeldung fehlgeschlagen: PyiCloudAPIResponseException") for e in env.state.events())
+
+    env.provider.login = working
+    with pytest.raises(LoginFailed):
+        env.auth.login("nope")
+    assert env.auth.snapshot()["login_error"] == "wrong password"
+    env.auth.login("demo")  # password accepted, code still wanted: the old error no longer applies
+    assert env.auth.snapshot()["login_error"] == ""
+    with pytest.raises(LoginFailed):
+        env.auth.submit_2fa("000000")
+    assert env.auth.snapshot()["login_error"] == "wrong verification code"
+    env.auth.submit_2fa("123456")
+    assert env.auth.snapshot()["login_error"] == "" and env.auth.snapshot()["login_error_at"] is None
+
+
+def test_a_mistyped_code_is_not_kept_as_a_sign_in_error(env):
+    env.auth.login("demo")
+    with pytest.raises(LoginFailed):
+        env.auth.submit_2fa("12")  # Harbor's own check, Apple was not asked
+    assert env.auth.snapshot()["login_error"] == ""

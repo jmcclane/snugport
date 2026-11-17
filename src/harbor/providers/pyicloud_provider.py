@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from .base import (AuthRequired, AuthStatus, LoginFailed, PhotoVersion, ProviderError, RemoteFile, RemotePhoto,
-                   Throttled)
+                   StaleLinks, Throttled, short_error)
 
 CHUNK = 1024 * 1024
 TIMEOUT = (30, 300)  # connect, read: a stalled transfer must not hang a job forever
@@ -58,7 +58,7 @@ class PyiCloudProvider:
         from pyicloud import exceptions as e
 
         if isinstance(exc, (e.PyiCloudFailedLoginException, e.PyiCloudPasswordException)):
-            return LoginFailed(str(exc) or "login failed")
+            return LoginFailed(short_error(str(exc)) or "login failed")
         if isinstance(
             exc,
             (
@@ -70,8 +70,16 @@ class PyiCloudProvider:
                 e.PyiCloudServiceNotActivatedException,
             ),
         ):
-            return AuthRequired(str(exc) or "authentication required")
-        return ProviderError(f"{type(exc).__name__}: {exc}")
+            return AuthRequired(short_error(str(exc)) or "authentication required")
+        return ProviderError(short_error(f"{type(exc).__name__}: {exc}"))
+
+    @staticmethod
+    def _gone(exc: Exception) -> bool:
+        """HTTP 410 on a download: the address handed out with the listing has lapsed."""
+        from pyicloud import exceptions as e
+
+        codes = (getattr(exc, "code", None), getattr(getattr(exc, "response", None), "status_code", None))
+        return isinstance(exc, e.PyiCloudEndpointGoneException) or any(str(c) == "410" for c in codes)
 
     # --- auth -------------------------------------------------------------
     def probe(self) -> AuthStatus:
@@ -278,6 +286,8 @@ class PyiCloudProvider:
         except ProviderError:
             raise
         except Exception as exc:
+            if self._gone(exc):
+                raise StaleLinks(f"Download-Adresse nicht mehr gültig (HTTP 410): {photo.filename}") from exc
             raise self._wrap(exc) from exc
 
     # --- drive ------------------------------------------------------------

@@ -14,7 +14,7 @@ from .auth import AuthManager
 from .config import Config, DriveJob, PhotosJob
 from .notify import Notifier
 from .providers import Provider, make_provider
-from .providers.base import AuthRequired, ProviderError
+from .providers.base import AuthRequired, ProviderError, short_error
 from .state import State, iso, parse, utcnow
 from .sync import Cancelled, DeleteBrake, sync_drive, sync_photos
 from .sync.common import new_stats
@@ -33,6 +33,27 @@ def _fmt_bytes(n: int) -> str:
             return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
         n /= 1024
     return str(n)
+
+
+def _fmt_count(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
+
+
+def _fmt_duration(seconds: int) -> str:
+    if seconds < 60:
+        return f"{seconds} s"
+    hours, minutes = divmod(round(seconds / 60), 60)
+    return f"{hours} h {minutes} min" if hours else f"{minutes} min"
+
+
+def _summary(stats: dict) -> str:
+    """What a run did, for a push message: only what is not zero."""
+    parts = [f"{_fmt_count(stats[k])} {label}" for k, label in (
+        ("downloaded", "neu"), ("updated", "aktualisiert"), ("adopted", "übernommen"),
+        ("trashed", "in den Papierkorb"), ("deleted", "gelöscht")) if stats.get(k)]
+    if stats.get("bytes"):
+        parts.append(_fmt_bytes(stats["bytes"]))
+    return " · ".join([*(parts or ["Keine Änderungen"]), _fmt_duration(stats.get("seconds", 0))])
 
 
 class JobBusy(Exception):
@@ -142,7 +163,7 @@ class Service:
         began = self.clock()
         if not dry_run:
             self.notifier.send("sync_started", f"Sync gestartet: {job.name}",
-                               f"{'Fotos' if isinstance(job, PhotosJob) else 'Drive'} von Konto {job.account} nach {job.target}.",
+                               f"{'Fotos' if isinstance(job, PhotosJob) else 'Drive'} · Konto {job.account}",
                                account=job.account)
         try:
             if not job.target.parent.is_dir():
@@ -186,6 +207,10 @@ class Service:
         self.state.finish_run(run_id, status, stats, error, self.clock())
         self.state.event("info" if status in (*GOOD, "cancelled") else "error", f"job:{job.name}",
                          f"Lauf {status}{' (Testlauf)' if dry_run else ''}. {error}".strip())
+        if status not in ("ok", "cancelled"):
+            # The dashboard's data is a database; the service log is what remains readable without it.
+            log.error("job %s ended as %s%s after %s s: %s%s", job.name, status, " (dry run)" if dry_run else "",
+                      stats["seconds"], error, "".join(f"\n  {e}" for e in stats.get("errors", [])[:5]))
         self._after_run(job, auth, status, error, stats, prev_status, dry_run)
         return self.state.runs(job.name, 1)[0]
 
@@ -199,18 +224,14 @@ class Service:
         elif status == "failed" or status == "partial":
             detail = "; ".join(stats.get("errors", [])[:3])
             self.notifier.send("sync_failed", f"Sync fehlgeschlagen: {job.name}",
-                               f"{error}{' - ' + detail if detail else ''}", key=key, min_interval=FAIL_THROTTLE,
-                               account=job.account)
+                               short_error(f"{error}{' - ' + detail if detail else ''}", 200), key=key,
+                               min_interval=FAIL_THROTTLE, account=job.account)
         if status == "ok" and not dry_run:
             if self.state.notif_last(key) or prev_status in ("failed", "partial", "blocked"):
                 self.notifier.send("sync_recovered", f"Sync läuft wieder: {job.name}",
                                    "Der letzte Lauf war erfolgreich.", account=job.account)
             self.notifier.clear(f"sync:{job.name}:")
-            self.notifier.send(
-                "sync_summary", f"Sync erfolgreich: {job.name}",
-                f"{stats['downloaded']} neu, {stats['updated']} aktualisiert, {stats['skipped']} unverändert, "
-                f"{stats['trashed']} in den Papierkorb, {stats['deleted']} gelöscht. "
-                f"{_fmt_bytes(stats['bytes'])} geladen in {stats['seconds']} s.", account=job.account)
+            self.notifier.send("sync_summary", f"Sync erfolgreich: {job.name}", _summary(stats), account=job.account)
 
     def schedule_text(self, job) -> str:
         acct = self.cfg.account(job.account)
@@ -302,23 +323,42 @@ class Service:
         self.watchdog()
 
     # --- dashboard ------------------------------------------------------------
+    def clear_history(self) -> None:
+        """Empty the history chart and the list of runs (see ``State.clear_runs`` for what stays)."""
+        self.state.clear_runs()
+        self.state.set_setting("history_cleared", str(max((r["id"] for r in self.state.runs(limit=1)), default=0)))
+        self.state.event("info", "history", "Verlauf gelöscht.")
+
     def history(self, days: int = 30) -> dict[str, Any]:
         """Per local calendar day and job: files transferred, bytes, runs, failed runs."""
         today = self.clock().astimezone().date()
         dates = [today - timedelta(days=n) for n in range(days - 1, -1, -1)]
         table = {d.isoformat(): {} for d in dates}
+        listed: dict[str, list] = {d.isoformat(): [] for d in dates}  # the day's runs, for a closer look
         start = datetime.combine(dates[0], datetime.min.time()).astimezone()
+        cleared = int(self.state.setting("history_cleared") or 0)  # runs up to this one were cleared from the chart
         for run in self.state.runs_since(start):
             day = parse(run["started"]).astimezone().date().isoformat()
-            if day not in table:
+            if day not in table or run["status"] == "running" or run["id"] <= cleared:
                 continue
-            cell = table[day].setdefault(run["job"], {"files": 0, "bytes": 0, "runs": 0, "failed": 0})
+            cell = table[day].setdefault(run["job"], {"files": 0, "files_failed": 0, "bytes": 0, "runs": 0, "failed": 0,
+                                                      "last": 0, "last_failed": False})
             stats = run["stats"]
+            # A run the user stopped is not a failure. One where only some files failed is.
+            failed = run["status"] not in ("ok", "cancelled")
+            # What arrived counts as arrived, however the run ended: one that breaks off
+            # after hours has still done its work. Only files that could not be loaded differ.
             cell["files"] += stats.get("downloaded", 0) + stats.get("updated", 0)
+            cell["files_failed"] += stats.get("failed", 0)
             cell["bytes"] += stats.get("bytes", 0)
             cell["runs"] += 1
-            cell["failed"] += run["status"] != "ok"  # also runs where only some files failed
-        return {"jobs": list(self.jobs), "days": [{"date": d, "jobs": jobs} for d, jobs in table.items()]}
+            cell["failed"] += failed
+            cell["last"], cell["last_failed"] = run["id"], failed  # runs come in order: the day's last one wins
+            listed[day].append({"id": run["id"], "job": run["job"], "started": run["started"], "finished": run["finished"],
+                                "status": run["status"], "error": run["error"],
+                                "stats": {k: v for k, v in stats.items() if k not in ("errors", "plan", "plan_examples")}})
+        return {"jobs": list(self.jobs),
+                "days": [{"date": d, "jobs": jobs, "runs": listed[d]} for d, jobs in table.items()]}
 
     @property
     def busy(self) -> bool:

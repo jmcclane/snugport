@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -21,6 +22,7 @@ from .runtime import Busy, Runtime
 from .service import JobBusy
 
 HERE = Path(__file__).parent
+log = logging.getLogger("harbor.web")
 
 
 class LoginBody(BaseModel):
@@ -99,7 +101,8 @@ def create_app(rt: Runtime, run_scheduler: bool = True) -> FastAPI:
         return rt.service.auth[name]
 
     @app.exception_handler(LoginFailed)
-    async def _login_failed(_: Request, exc: LoginFailed):
+    async def _login_failed(request: Request, exc: LoginFailed):
+        log.warning("%s %s: sign-in rejected: %s", request.method, request.url.path, exc)
         return JSONResponse({"detail": str(exc)}, status_code=400)
 
     @app.exception_handler(AccountBusy)
@@ -107,7 +110,8 @@ def create_app(rt: Runtime, run_scheduler: bool = True) -> FastAPI:
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
     @app.exception_handler(ProviderError)
-    async def _provider_error(_: Request, exc: ProviderError):
+    async def _provider_error(request: Request, exc: ProviderError):
+        log.warning("%s %s: iCloud error: %s", request.method, request.url.path, exc)
         return JSONResponse({"detail": f"iCloud-Fehler: {exc}"}, status_code=502)
 
     @app.get("/healthz")
@@ -125,6 +129,16 @@ def create_app(rt: Runtime, run_scheduler: bool = True) -> FastAPI:
     @app.get("/api/history", dependencies=read)
     def history(days: int = 30):
         return rt.service.history(max(1, min(days, 366)))
+
+    @app.post("/api/history/clear", dependencies=write)
+    def history_clear():
+        rt.service.clear_history()
+        return {"ok": True}
+
+    @app.post("/api/events/clear", dependencies=write)
+    def events_clear():
+        rt.service.state.clear_events()
+        return {"ok": True}
 
     @app.post("/api/accounts/{name}/check", dependencies=write)
     def check(name: str):

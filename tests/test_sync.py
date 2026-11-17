@@ -353,7 +353,8 @@ def test_start_and_summary_for_every_real_run(tmp_path):
     assert env.events() == ["sync_started", "sync_summary"]
     start, summary = env.sent
     assert "drive" in start["title"] and "ben" in start["message"]
-    assert "4 neu, 0 aktualisiert" in summary["message"] and "57 B geladen" in summary["message"]
+    assert start["message"] == "Drive · Konto ben" and str(env.svc.jobs["drive"].target) not in start["message"]
+    assert summary["message"] == "4 neu · 57 B · 0 s"  # short enough for a push: only what is not zero
     env.sent.clear()
     env.provider.fail_downloads = True
     env.provider.files["neu.txt"] = b"x"
@@ -1352,3 +1353,87 @@ def test_if_that_is_not_allowed_the_file_keeps_todays_date_so_synology_notices(t
     dest, cache, taken = _swap(tmp_path, cache_removable=False, monkeypatch=monkeypatch)
     assert dest.read_bytes() == b"new" and cache.exists()
     assert dest.stat().st_mtime > taken.timestamp() + 3600
+
+
+# --- download addresses that lapsed (HTTP 410) ---------------------------------------
+def test_lapsed_download_addresses_make_the_run_list_again_and_finish(env, tmp_path):
+    """On a long run every download can start to answer 410, which used to end the run
+    at 20 failures in a row although a restarted run carried on. The run lists again by itself."""
+    env.sign_in()
+    env.provider.stale_until_listing = 1  # the addresses of the first listing are no good
+    run = env.svc.run_job("fotos")
+    assert run["status"] == "ok" and run["error"] == ""
+    assert env.provider.listings == 2
+    stats = run["stats"]
+    assert (stats["downloaded"], stats["failed"], stats["errors"]) == (28, 0, [])
+    assert stats["seen"] == 24  # counted once, not once per listing
+    assert any("410" in e["message"] and "neu aufgelistet" in e["message"] for e in env.state.events())
+
+
+def test_files_loaded_before_the_new_listing_are_not_counted_as_unchanged(env):
+    env.sign_in()
+    late = {p.id for p in env.provider.photos[10:]}
+    env.provider.stale_until_listing, env.provider.stale_ids = 1, late
+    stats = env.svc.run_job("fotos")["stats"]
+    assert env.provider.listings == 2 and stats["downloaded"] == 28 and stats["skipped"] == 0
+    assert env.svc.run_job("fotos")["stats"]["skipped"] == 28
+
+
+def test_a_single_lapsed_address_is_one_failed_file(env):
+    env.sign_in()
+    env.provider.stale_until_listing, env.provider.stale_ids = 99, {"asset-0001"}
+    run = env.svc.run_job("fotos")
+    assert run["status"] == "partial" and run["stats"]["failed"] == 1 and env.provider.listings == 1
+    assert "410" in run["stats"]["errors"][0]
+
+
+def test_addresses_that_stay_lapsed_end_the_run_after_two_new_listings(env):
+    env.sign_in()
+    env.provider.stale_until_listing = 99
+    run = env.svc.run_job("fotos")
+    assert run["status"] == "failed" and "410" in run["error"]
+    assert env.provider.listings == 3 and run["stats"]["downloaded"] == 0
+
+
+# --- what a failed run leaves behind --------------------------------------------------
+def test_a_failed_run_is_written_to_the_service_log(env, caplog):
+    env.sign_in()
+    env.provider.fail_downloads = True
+    with caplog.at_level("ERROR", logger="harbor.service"):
+        env.svc.run_job("fotos")
+    text = caplog.text
+    assert "job fotos ended as failed" in text and "Downloads in Folge fehlgeschlagen" in text
+    assert "IMG_1000.HEIC: download failed (simulated)" in text  # the first single errors, too
+
+
+def test_push_texts_are_short(env):
+    from harbor.service import _fmt_duration, _summary
+
+    assert _summary({"downloaded": 10288, "bytes": 84.2 * 1024 ** 3, "seconds": 11520, "skipped": 80273}) == \
+        "10.288 neu · 84.2 GB · 3 h 12 min"
+    assert _summary({"seconds": 1700}) == "Keine Änderungen · 28 min"
+    assert [_fmt_duration(s) for s in (5, 59, 60, 3599, 3600)] == ["5 s", "59 s", "1 min", "1 h 0 min", "1 h 0 min"]
+
+
+def test_failure_push_does_not_carry_a_whole_page(env):
+    env.sign_in()
+    original = env.provider.iter_drive_files
+
+    def broken(path):
+        raise ProviderError("<html><head><title>Error</title></head><body>" + "x" * 5000 + "</body></html>")
+
+    env.provider.iter_drive_files = broken
+    env.svc.run_job("drive")
+    env.provider.iter_drive_files = original
+    failed = [m for m in env.sent if m["event"] == "sync_failed"][0]
+    assert len(failed["message"]) <= 200 and "<" not in failed["message"]
+
+
+def test_short_error_keeps_plain_text_and_strips_pages():
+    from harbor.providers.base import short_error
+
+    assert short_error("421 Invalid global session") == "421 Invalid global session"
+    page = "PyiCloudAPIResponseException: <!DOCTYPE html><html><head><style>b{}</style><script>var a=1</script>" \
+           "<title>Sign in</title></head><body><h1>Bad&nbsp;Gateway</h1></body></html> (502)"
+    assert short_error(page) == "PyiCloudAPIResponseException: Sign in Bad\xa0Gateway (502)".replace("\xa0", " ")
+    assert len(short_error("x" * 1000)) == 300 and short_error("x" * 1000).endswith("…")

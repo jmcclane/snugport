@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>iCloud Harbor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f6feb'/%3E%3Cpath d='M16 6a3 3 0 0 1 1.2 5.75V14h3.3v2.4h-3.3v7.4a6.6 6.6 0 0 0 5.1-4.7l-1.9.5 2.9-4.6 2.5 4.8-1.6-.4A9.2 9.2 0 0 1 16 26.6a9.2 9.2 0 0 1-8.2-7.2l-1.6.4 2.5-4.8 2.9 4.6-1.9-.5a6.6 6.6 0 0 0 5.1 4.7v-7.4h-3.3V14h3.3v-2.25A3 3 0 0 1 16 6zm0 1.9a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 :root {
   --bg: #f4f5f7; --card: #fff; --text: #1c2430; --muted: #66707d; --line: #e2e5ea;
@@ -52,7 +53,8 @@ button.b { font: inherit; padding: 6px 12px; border-radius: 7px; border: 1px sol
   background: var(--card); color: var(--text); cursor: pointer; }
 button.b.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 @media (prefers-color-scheme: dark) { button.b.primary { color: #0b1220; } }
-button.b:disabled { opacity: .5; cursor: default; }
+button.b:disabled { opacity: .55; cursor: default; }
+button.b.primary:disabled { background: var(--idle-bg); border-color: var(--line); color: var(--muted); }
 .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
 .detail { margin-top: 8px; font-size: 13px; color: var(--bad); overflow-wrap: anywhere; }
 table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line);
@@ -71,16 +73,18 @@ pre { background: var(--card); border: 1px solid var(--line); border-radius: 10p
   background: var(--text); color: var(--bg); max-width: 90vw; white-space: pre-wrap; display: none; z-index: 9; }
 #toast.bad { background: var(--bad); color: #fff; }
 select { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); }
-#history svg { display: block; width: 100%; height: 180px; }
-#history .bar { fill: var(--accent); }
-#history .hit { fill: transparent; }
-#history .hit:hover + .bar, #history .hit:hover { fill-opacity: .12; }
-#history .hit:hover { fill: var(--text); }
-#history .grid { stroke: var(--line); stroke-width: 1; }
-#history text { fill: var(--muted); font-size: 11px; }
-#history .fail { fill: var(--bad); }
-#histtip { position: absolute; pointer-events: none; display: none; background: var(--text); color: var(--bg);
-  padding: 6px 9px; border-radius: 7px; font-size: 12px; white-space: nowrap; z-index: 5; }
+#history .strip { display: grid; gap: 3px; }
+#history .day { height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--muted);
+  font: 600 11px/1 inherit; font-family: inherit; cursor: pointer; overflow: hidden; position: relative; }
+#history .day.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+#history .day.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+#history .day.bad { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
+#history .day.idle { background: var(--idle-bg); color: var(--idle); border-color: transparent; }
+#history .day.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+#history .day.caught::after { content: ""; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--warn); }
+#history .axis { display: grid; gap: 3px; font-size: 11px; color: var(--muted); margin-top: 4px; white-space: nowrap; }
+#histday { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+#histday table { margin-top: 6px; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .seg button { font: inherit; border: 0; background: var(--card); color: var(--muted); padding: 6px 14px; cursor: pointer; }
 .seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
@@ -124,12 +128,14 @@ details.sub { margin-top: 6px; } details.sub summary { cursor: pointer; } detail
     <div id="banner"></div>
     <h2>Apple-Konten</h2><div class="grid" id="accounts"></div>
     <h2>Sync-Jobs <span id="schedctl" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2><div class="scroll" id="jobs"></div>
-    <h2>Verlauf <span class="sub" style="text-transform:none;letter-spacing:0">übertragene Dateien pro Tag, letzte 30 Tage</span></h2>
+    <h2>Verlauf <span class="sub" style="text-transform:none;letter-spacing:0">ein Feld pro Tag, letzte 30 Tage · Zahl: übertragene Dateien · Klick zeigt die Läufe des Tages</span></h2>
     <div class="card">
       <div class="row" style="margin:0 0 8px"><label class="sub" for="histjob">Job</label>
         <select id="histjob"><option value="">Alle Jobs</option></select>
-        <span class="sub" id="histsum"></span></div>
-      <div id="history" style="position:relative"></div>
+        <span class="sub" id="histsum"></span>
+        <button class="b" data-act="history-clear" style="margin-left:auto">Verlauf löschen</button></div>
+      <div id="history"></div>
+      <div id="histday"></div>
     </div>
     <h2>Benachrichtigungen</h2><div class="card" id="channels"></div>
   </section>
@@ -154,7 +160,8 @@ details.sub { margin-top: 6px; } details.sub summary { cursor: pointer; } detail
   </section>
   <section id="tab-log" class="hidden">
     <h2>Letzte Läufe</h2><div class="scroll" id="runs"></div>
-    <h2>Ereignisse</h2><div class="scroll" id="events"></div>
+    <h2>Ereignisse <button class="b" data-act="events-clear" style="margin-left:10px;text-transform:none;letter-spacing:0;font-weight:400">Protokoll leeren</button></h2>
+    <div class="sub" style="margin:-4px 0 8px">Ereignisse, die älter als 90 Tage sind, werden automatisch entfernt.</div><div class="scroll" id="events"></div>
   </section>
 </main>
 <div id="toast"></div>
@@ -239,6 +246,7 @@ function accountCard(a) {
   return `<div class="card"><div class="top"><div><h3>${n}</h3><div class="sub">${esc(a.apple_id)}</div></div>
     ${badge(ACCOUNT, a.state)}</div>${session}
     ${a.detail && !usable ? `<div class="detail">${esc(a.detail)}</div>` : ""}
+    ${a.login_error ? `<div class="detail">Letzte Anmeldung fehlgeschlagen (${fmtTime(a.login_error_at)}): ${esc(a.login_error)}</div>` : ""}
     <div class="hint">Zuletzt geprüft: ${fmtTime(a.last_check)}${a.last_ok && !usable ? ` · zuletzt in Ordnung: ${fmtTime(a.last_ok)}` : ""}</div>
     ${form}${demo}</div>`;
 }
@@ -297,48 +305,47 @@ function render(s) {
      <td ${e.level === "error" ? 'style="color:var(--bad)"' : ""}>${esc(e.message)}</td></tr>`).join("")}</table>`);
 }
 
-// --- history chart: one series (files per day), failures marked with a labelled symbol ---
-let historyData = null;
-function niceMax(v) { if (v <= 4) return 4; const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 2, 5, 10]) if (v <= m * p) return m * p; }
+// --- history: one tile per day, coloured by how the day ended; a click shows the day's runs ---
+// Bars of "files per day" said little: one large day flattened all others, and a day
+// without a run looked like a day with nothing new.
+let historyData = null, histSel = null;
+const short = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".", ",") + "M" : n >= 1000 ? Math.round(n / 1000) + "k" : n ? String(n) : "";
+const fmtSpan = (a, b) => { if (!a || !b) return ""; const m = Math.round((new Date(b) - new Date(a)) / 60000);
+  return m < 1 ? "unter 1 min" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 function drawHistory() {
   const box = $("history"), h = historyData;
   if (!h) return;
   const sel = $("histjob"), want = sel.value;
   const opts = `<option value="">Alle Jobs</option>` + h.jobs.map(j => `<option value="${esc(j)}">${esc(j)}</option>`).join("");
   if (sel._opts !== opts) { sel.innerHTML = opts; sel._opts = opts; sel.value = h.jobs.includes(want) ? want : ""; }
-  const days = h.days.map(d => { const cells = Object.entries(d.jobs).filter(([j]) => !sel.value || j === sel.value).map(([, c]) => c);
-    return { date: d.date, files: cells.reduce((a, c) => a + c.files, 0), bytes: cells.reduce((a, c) => a + c.bytes, 0),
-             runs: cells.reduce((a, c) => a + c.runs, 0), failed: cells.reduce((a, c) => a + c.failed, 0) }; });
-  const W = 900, H = 180, L = 34, R = 6, T = 14, B = 22, pw = W - L - R, ph = H - T - B;
-  const max = niceMax(Math.max(...days.map(d => d.files), 1)), slot = pw / days.length, bw = Math.max(2, slot - 4);
-  const y = v => T + ph - ph * v / max;
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Übertragene Dateien pro Tag">`;
-  for (const g of [0, max / 2, max]) s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}"/><text x="${L - 6}" y="${y(g) + 4}" text-anchor="end">${g}</text>`;
-  days.forEach((d, i) => {
-    const x = L + i * slot + (slot - bw) / 2, top = y(d.files), hgt = T + ph - top;
-    s += `<rect class="hit" data-i="${i}" x="${L + i * slot}" y="${T}" width="${slot}" height="${ph}"/>`;
-    if (d.files) s += `<path class="bar" d="M${x},${T + ph} v${-Math.max(hgt - 3, 0)} q0,-3 3,-3 h${Math.max(bw - 6, 0)} q3,0 3,3 v${Math.max(hgt - 3, 0)} z" pointer-events="none"/>`;
-    if (d.failed) s += `<text class="fail" x="${x + bw / 2}" y="${Math.min(top, T + ph - 4) - 3}" text-anchor="middle" font-weight="700" pointer-events="none">!</text>`;
-    if (i % 5 === 0 || i === days.length - 1) s += `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${d.date.slice(8)}.${d.date.slice(5, 7)}.</text>`;
-  });
-  box.innerHTML = s + `</svg><div id="histtip"></div>`;
-  box._days = days;
-  const tot = days.reduce((a, d) => a + d.files, 0), fails = days.reduce((a, d) => a + d.failed, 0);
-  $("histsum").textContent = `${tot} Dateien, ${fmtBytes(days.reduce((a, d) => a + d.bytes, 0))}, ${days.reduce((a, d) => a + d.runs, 0)} Läufe` + (fails ? `, ${fails} fehlgeschlagen (mit „!“ markiert)` : "");
+  const days = h.days.map(d => { const runs = d.runs.filter(r => !sel.value || r.job === sel.value), last = runs[runs.length - 1];
+    const bad = r => r.status !== "ok" && r.status !== "cancelled";
+    return { date: d.date, runs, last, files: runs.reduce((a, r) => a + (r.stats.downloaded || 0) + (r.stats.updated || 0), 0),
+             bytes: runs.reduce((a, r) => a + (r.stats.bytes || 0), 0), failed: runs.filter(bad).length,
+             caught: !!last && !bad(last) && runs.some(bad) }; });
+  if (!histSel || !days.some(d => d.date === histSel)) histSel = days[days.length - 1].date;
+  const label = d => new Date(d.date).toLocaleDateString("de-DE");
+  box.innerHTML = `<div class="strip" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))">` + days.map(d =>
+    `<button class="day ${d.last ? (RUN[d.last.status] || ["idle"])[0] : ""}${d.caught ? " caught" : ""}${d.date === histSel ? " on" : ""}" data-day="${d.date}"
+      title="${esc(label(d) + ": " + (d.runs.length ? `${d.files} Dateien, ${d.runs.length} ${d.runs.length > 1 ? "Läufe" : "Lauf"}` + (d.failed ? `, ${d.failed} fehlgeschlagen` : "") : "kein Lauf"))}">${short(d.files)}</button>`).join("") +
+    `</div><div class="axis" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))">${days.map((d, i) => i % 5 === 0 || i === days.length - 1
+      ? `<span style="grid-column:${i + 1}${i === days.length - 1 ? ";justify-self:end" : ""}">${d.date.slice(8)}.${d.date.slice(5, 7)}.</span>` : "").join("")}</div>`;
+  const tot = days.reduce((a, d) => a + d.files, 0), runs = days.reduce((a, d) => a + d.runs.length, 0), fails = days.reduce((a, d) => a + d.failed, 0);
+  const key = (cls, text) => `<span class="badge ${cls}" style="margin-left:8px">${text}</span>`;
+  $("histsum").innerHTML = esc(`${tot} Dateien, ${fmtBytes(days.reduce((a, d) => a + d.bytes, 0))}, ${runs} Läufe` + (fails ? `, ${fails} fehlgeschlagen` : "")) +
+    ` · Farbe: letzter Lauf des Tages` + key("ok", "erfolgreich") + key("warn", "teilweise") + key("bad", "fehlgeschlagen") +
+    (days.some(d => d.caught) ? ` · Punkt: Fehlschlag, später aufgeholt` : "");
+  const d = days.find(x => x.date === histSel);
+  $("histday").innerHTML = `<b>${esc(label(d))}</b> <span class="sub">` + (d.runs.length
+    ? `${d.files} Dateien, ${fmtBytes(d.bytes)} in ${d.runs.length} ${d.runs.length > 1 ? "Läufen" : "Lauf"}</span>
+       <div class="scroll"><table><tr><th>Start</th><th>Dauer</th><th>Job</th><th>Status</th><th>Ergebnis</th></tr>${d.runs.map(r =>
+         `<tr><td class="num">${new Date(r.started).toLocaleTimeString("de-DE", {timeStyle: "short"})}</td><td class="num">${fmtSpan(r.started, r.finished)}</td>
+          <td>${esc(r.job)}</td><td>${badge(RUN, r.status)}</td><td>${esc(statsLine(r.stats))}${r.error ? `<div class="detail">${esc(r.error)}</div>` : ""}</td></tr>`).join("")}</table></div>`
+    : `kein Lauf an diesem Tag</span>`);
 }
 async function refreshHistory() { try { const h = await api("/api/history?days=30"); if (JSON.stringify(h) !== JSON.stringify(historyData)) { historyData = h; drawHistory(); } } catch (e) {} }
 $("histjob").addEventListener("change", drawHistory);
-$("history").addEventListener("mousemove", ev => {
-  const tip = $("histtip"), hit = ev.target.closest(".hit");
-  if (!tip) return;
-  if (!hit) { tip.style.display = "none"; return; }
-  const d = $("history")._days[+hit.dataset.i], r = $("history").getBoundingClientRect();
-  tip.textContent = `${new Date(d.date).toLocaleDateString("de-DE")}: ${d.files} Dateien, ${fmtBytes(d.bytes)}, ${d.runs} Läufe` + (d.failed ? `, ${d.failed} fehlgeschlagen` : "");
-  tip.style.display = "block";
-  tip.style.left = Math.min(ev.clientX - r.left + 12, r.width - tip.offsetWidth - 4) + "px";
-  tip.style.top = Math.max(ev.clientY - r.top - 34, 0) + "px";
-});
-$("history").addEventListener("mouseleave", () => { const t = $("histtip"); if (t) t.style.display = "none"; });
+$("history").addEventListener("click", ev => { const day = ev.target.closest("[data-day]"); if (day) { histSel = day.dataset.day; drawHistory(); } });
 
 async function refresh() {
   try { render(await api("/api/status")); }
@@ -395,7 +402,7 @@ const fSelect = (path, label, options, o = {}) => `<label class="${o.wide ? "wid
   <select data-path="${path}" data-kind="${o.kind || "select"}" ${o.off ? "disabled" : ""}>${options.map(([v, l]) =>
     `<option value="${esc(v)}" ${String(o.value ?? fget(path)) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>${hint(o.h)}</label>`;
 const fMulti = (path, label, options, o = {}) => `<div class="fld wide">${esc(label)}<div class="checks">${options.map(([v, l]) =>
-  `<label><input type="checkbox" data-path="${path}" data-kind="multi" data-val="${esc(v)}" ${(fget(path) || []).includes(v) ? "checked" : ""} ${o.off ? "disabled" : ""}>${esc(l)}</label>`).join("")}</div>${hint(o.h)}</div>`;
+  `<label><input type="checkbox" ${o.all ? "" : `data-path="${path}" data-kind="multi" data-val="${esc(v)}"`} ${o.all || (fget(path) || []).includes(v) ? "checked" : ""} ${o.off || o.all ? "disabled" : ""}>${esc(l)}</label>`).join("")}</div>${hint(o.h)}</div>`;
 const fList = (path, label, o = {}) => `<label class="${o.wide ? "wide" : ""}">${esc(label)}
   <input type="text" data-path="${path}" data-kind="list" value="${esc((fget(path) || []).join(", "))}" placeholder="${esc(o.ph || "")}">${hint(o.h || "mehrere Werte mit Komma trennen")}</label>`;
 // a select of common values plus "eigener Wert", which reveals a free input
@@ -475,7 +482,7 @@ function accountTab(a, i) {
       mine("drive").map(([j, n]) => driveJob(j, n)).join("") + `<button class="b" data-addjob="drive" data-acct="${i}">+ Datei-Job hinzufügen</button>`) +
     section("Benachrichtigungen", channels.length ? `Zustellung über: ${channels.join(", ")} (einstellbar unter „Kanäle und Überwachung“).`
         : "Noch kein Kanal eingerichtet – unter „Kanäle und Überwachung“ anlegen.", card(
-      fCheck(`${A}.__all`, "alles melden", { on: true, off: false, d: all }) + (all ? "" : fMulti(`${A}.notify`, "Melden bei", EVENT_LABELS)))) +
+      fCheck(`${A}.__all`, "alles melden", { on: true, off: false, d: all }) + fMulti(`${A}.notify`, "Melden bei", EVENT_LABELS, all ? { all: true, h: "„alles melden“ schließt jedes dieser Ereignisse ein. Zum Auswählen den Haken oben entfernen." } : {}))) +
     `<button class="b" data-delacct="${i}">Konto „${esc(a.name || "ohne Namen")}“ mit seinen Jobs entfernen</button>`;
 }
 
@@ -591,6 +598,10 @@ const ACTIONS = {
   async "run-dry"(name) { await api(job(name), {dry_run: true}); toast("Testlauf gestartet – es wird nichts verändert."); },
   async pause() { await api("/api/scheduler", {paused: true}); toast("Angehalten: Jobs starten nur noch von Hand. Bereits laufende Jobs laufen weiter."); },
   async resume() { await api("/api/scheduler", {paused: false}); toast("Automatische Läufe laufen wieder nach Zeitplan."); },
+  async "events-clear"() { if (!confirm("Alle Ereignisse aus dem Protokoll entfernen? Läufe und Verlauf bleiben erhalten.")) return;
+    await api("/api/events/clear", {}); toast("Protokoll geleert."); },
+  async "history-clear"() { if (!confirm("Verlauf und Liste der Läufe leeren? Der jeweils letzte Lauf eines Jobs bleibt stehen, weil Zeitplan und Überwachung ihn brauchen. Das Ereignisprotokoll bleibt erhalten.")) return;
+    await api("/api/history/clear", {}); await refreshHistory(); toast("Verlauf gelöscht."); },
   async cancel(name) { await api("/api/jobs/" + encodeURIComponent(name) + "/cancel", {}); toast("Wird abgebrochen – der Job endet nach der Datei, an der er gerade arbeitet."); },
   async "run-force"(name) {
     if (!confirm("Alle in iCloud fehlenden Dateien dieses Jobs entfernen (je nach Job-Einstellung Papierkorb oder Löschen)?")) return;

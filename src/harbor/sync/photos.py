@@ -4,15 +4,19 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import re
 import shutil
 from pathlib import Path, PurePosixPath
 
 from ..config import PhotosJob
-from ..providers.base import AuthRequired, Provider, ProviderError, RemotePhoto, Throttled
+from ..providers.base import AuthRequired, Provider, ProviderError, RemotePhoto, StaleLinks, Throttled
 from ..state import State
-from .common import HIDDEN, Cancelled, FailureTracker, check_delete_brake, fetch, new_stats, note_plan, remove_gone, safe_join
+from .common import (HIDDEN, MAX_RELISTS, Cancelled, FailureTracker, check_delete_brake, fetch, new_stats, note_plan,
+                     remove_gone, safe_join)
+
+log = logging.getLogger("harbor.sync")
 
 _BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
@@ -120,6 +124,34 @@ def sync_photos(job: PhotosJob, provider: Provider, state: State, dry_run: bool 
                 stats: dict | None = None, allow_deletes: bool = False, stop=lambda: False) -> dict:
     stats = new_stats() if stats is None else stats
     track = FailureTracker(stats)
+    again = 0  # files this run already transferred; a second listing meets them as "unchanged"
+    for relist in range(MAX_RELISTS + 1):
+        try:
+            seen = _listing(job, provider, state, stats, track, dry_run, stop)
+            break
+        except StaleLinks as exc:
+            # Several downloads in a row got "410 Gone": the addresses from this listing have
+            # lapsed. A new listing brings new ones, just as a restarted run would get.
+            if relist == MAX_RELISTS:
+                raise ProviderError(f"Download-Adressen auch nach {MAX_RELISTS} neuen Listen abgelaufen: {exc}") from exc
+            log.warning("job %s: download addresses lapsed (HTTP 410), listing the library again", job.name)
+            state.event("info", f"job:{job.name}", "Download-Adressen abgelaufen (HTTP 410). Die Mediathek wird neu aufgelistet, "
+                                                   "der Lauf geht weiter.")
+            again = stats["downloaded"] + stats["updated"] + stats["adopted"]
+            stats["seen"] = stats["skipped"] = 0
+    stats["skipped"] = max(0, stats["skipped"] - again)
+
+    if job.on_remote_delete != "keep":
+        # Config validation guarantees a complete listing here (no recent, no albums).
+        known = state.items(job.name)
+        gone = {k: v for k, v in known.items() if k.split(":")[0] not in seen}
+        check_delete_brake(job, len(gone), len(known), allow_deletes)
+        remove_gone(job, state, gone, stats, dry_run)
+    return stats
+
+
+def _listing(job, provider, state, stats, track, dry_run, stop) -> set[str]:
+    """Go through the library once. Returns the ids of all assets iCloud listed."""
     seen: set[str] = set()
     folders = _Folders(job)
     for album in job.albums or [None]:
@@ -135,14 +167,7 @@ def sync_photos(job: PhotosJob, provider: Provider, state: State, dry_run: bool 
                 continue
             stats["seen"] += 1
             _asset(job, provider, state, stats, track, dry_run, photo, _folder(job, photo, album), folders)
-
-    if job.on_remote_delete != "keep":
-        # Config validation guarantees a complete listing here (no recent, no albums).
-        known = state.items(job.name)
-        gone = {k: v for k, v in known.items() if k.split(":")[0] not in seen}
-        check_delete_brake(job, len(gone), len(known), allow_deletes)
-        remove_gone(job, state, gone, stats, dry_run)
-    return stats
+    return seen
 
 
 def _asset(job, provider, state, stats, track, dry_run, photo: RemotePhoto, folder: str, folders: _Folders) -> None:
@@ -311,6 +336,9 @@ def _one(job, provider, state, stats, track, dry_run, photo, key, folder, name, 
                     photo.created)
     except (AuthRequired, Throttled):
         raise
+    except StaleLinks as exc:
+        track.stale(name, exc)
+        return None
     except (ProviderError, OSError) as exc:
         track.fail(name, exc)
         return None

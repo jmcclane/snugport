@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +55,9 @@ CREATE TABLE IF NOT EXISTS notif_log (
     last_sent TEXT NOT NULL
 );
 """
+
+
+EVENT_DAYS = timedelta(days=90)  # older events are dropped
 
 
 def utcnow() -> datetime:
@@ -170,6 +173,15 @@ class State:
             r["stats"] = json.loads(r["stats"])
         return rows
 
+    def clear_runs(self) -> None:
+        """Forget past runs. Per job the latest run and the latest good one stay: the
+        schedule, "last success" and the watchdog are read from them."""
+        self._exec(
+            "DELETE FROM runs WHERE status != 'running'"
+            " AND id NOT IN (SELECT MAX(id) FROM runs GROUP BY job)"
+            " AND id NOT IN (SELECT MAX(id) FROM runs WHERE dry_run = 0 AND status IN ('ok', 'partial') GROUP BY job, status)"
+        )
+
     def last_run(self, job: str, status: str | None = None, include_dry: bool = True) -> dict[str, Any] | None:
         sql, args = "SELECT * FROM runs WHERE job=?", [job]
         if status:
@@ -191,6 +203,10 @@ class State:
             (iso(utcnow()), level, scope, message),
         )
         self._exec("DELETE FROM events WHERE id <= (SELECT MAX(id) FROM events) - 2000")
+        self._exec("DELETE FROM events WHERE ts < ?", (iso(utcnow() - EVENT_DAYS),))
+
+    def clear_events(self) -> None:
+        self._exec("DELETE FROM events")
 
     def events(self, limit: int = 100) -> list[dict[str, Any]]:
         return self._all("SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,))

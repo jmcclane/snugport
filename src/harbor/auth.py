@@ -24,7 +24,7 @@ from typing import Any, Callable
 
 from .config import AccountCfg, AuthCfg
 from .notify import Notifier
-from .providers.base import AccountBusy, AuthRequired, AuthStatus, LoginFailed, Provider, ProviderError
+from .providers.base import AccountBusy, AuthRequired, AuthStatus, LoginFailed, Provider, ProviderError, short_error
 from .state import State, iso, parse, utcnow
 
 log = logging.getLogger("harbor.auth")
@@ -114,6 +114,7 @@ class AuthManager:
         fields: dict[str, Any] = {"state": new, "detail": detail, "last_check": iso(now)}
         if new in USABLE:
             fields["last_ok"] = iso(now)
+            self._login_error(None)
         expired = old in USABLE and new in ("needs_2fa", "needs_password") and not self._renewing
         if expired and (since := parse(self.row["trusted_since"])):
             lived = (now - since).days
@@ -171,6 +172,18 @@ class AuthManager:
         if new == "ok":
             self.notifier.clear(self._key("expiring"))
         return new
+
+    def _login_error(self, exc: Exception | None) -> None:
+        """Keep the reason a sign-in failed until one works: the dashboard shows the
+        answer to a click only for seconds, and an expired session may be found hours later."""
+        key = f"login_error:{self.name}"
+        if exc is None:
+            if self.state.setting(key):
+                self.state.set_setting(key, "")
+            return
+        text = short_error(str(exc))
+        self.state.set_setting(key, f"{iso(self.clock())}|{text}")
+        self.state.event("error", f"account:{self.name}", f"Anmeldung fehlgeschlagen: {text}")
 
     def _usable_state(self) -> str:
         if not self.row["trusted_since"]:
@@ -240,7 +253,12 @@ class AuthManager:
                 raise LoginFailed("Kein Passwort hinterlegt - bitte eingeben.")
             self._renewing = self.usable
             try:
-                st = self.provider.login(pw, fresh=self._renewing)
+                try:
+                    st = self.provider.login(pw, fresh=self._renewing)
+                except ProviderError as exc:
+                    self._login_error(exc)
+                    raise
+                self._login_error(None)  # the password step worked, even if a code is still wanted
                 self._probe_failures = 0
                 self.loaded = True
                 return self._from_status(st)
@@ -255,11 +273,17 @@ class AuthManager:
             code = "".join(ch for ch in code if ch.isdigit())
             if len(code) != 6:
                 raise LoginFailed("Der Code muss 6 Ziffern haben.")
-            st = self.provider.submit_2fa(code)
+            try:
+                st = self.provider.submit_2fa(code)
+            except ProviderError as exc:
+                self._login_error(exc)
+                raise
+            self._login_error(None)
             return self._from_status(st, fresh_2fa=True)
 
     def snapshot(self) -> dict[str, Any]:
         row = self.row
+        failed_at, _, failed = self.state.setting(f"login_error:{self.name}").partition("|")
         return {
             "name": self.name,
             "apple_id": self.account.apple_id,
@@ -275,4 +299,6 @@ class AuthManager:
             "lifetime_days": self.lifetime_days(),
             "lifetime_observed": bool(row["observed_lifetime_days"]),
             "has_password": bool(self._pw()),
+            "login_error": failed,
+            "login_error_at": failed_at or None,
         }

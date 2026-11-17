@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
-from ..providers.base import ProviderError
+from ..providers.base import ProviderError, StaleLinks
 
 TRASH = ".harbor-trash"
 # Ending for files a photo gallery must not show. Verified on DSM 7.4: Synology indexes
@@ -19,6 +19,10 @@ BRAKE_PERCENT_MIN_ITEMS = 20  # the percentage rule is meaningless for tiny fold
 # rclone users know shared or bundle files that fail one after the other.
 MAX_CONSECUTIVE_FAILURES = 20
 MAX_REPORTED_ERRORS = 20
+# Download addresses come with the listing and lapse (HTTP 410). One such answer is a
+# failed file; several in a row mean the listing is too old, and a fresh one has helped.
+MAX_STALE_IN_A_ROW = 3
+MAX_RELISTS = 2
 
 
 class Cancelled(Exception):
@@ -151,11 +155,28 @@ class FailureTracker:
     def __init__(self, stats: dict):
         self.stats = stats
         self.streak = 0
+        self._stale: list[str] = []  # error lines of the lapsed-address failures in a row
 
     def ok(self) -> None:
         self.streak = 0
+        self._stale = []
 
-    def fail(self, what: str, exc: Exception) -> None:
+    def stale(self, what: str, exc: StaleLinks) -> None:
+        """A download address had lapsed. Raises ``exc`` once it is clear that the whole
+        listing is too old; the failures counted on the way there are taken back, because
+        the caller lists again and retries those files."""
+        if len(self._stale) + 1 >= MAX_STALE_IN_A_ROW:
+            self.stats["failed"] -= len(self._stale)
+            self.stats["errors"] = [e for e in self.stats["errors"] if e not in self._stale]
+            self.ok()
+            raise exc
+        line = f"{what}: {exc}"
+        self.fail(what, exc, _stale=True)
+        self._stale.append(line)
+
+    def fail(self, what: str, exc: Exception, _stale: bool = False) -> None:
+        if not _stale:
+            self._stale = []
         self.stats["failed"] += 1
         self.streak += 1
         if len(self.stats["errors"]) < MAX_REPORTED_ERRORS:
