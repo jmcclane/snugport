@@ -14,7 +14,7 @@ from pyicloud import PyiCloudService
 from pyicloud import exceptions as pe
 from pyicloud.services.drive import DriveNode, DriveService
 from pyicloud.services.photos import PhotoAlbum, PhotoAsset, PhotoLibrary, PhotosService
-from pyicloud.services.photos_cloudkit.models import PhotoResource
+from pyicloud.services.photos.models import PhotoResource
 
 from harbor.providers.base import AuthRequired, LoginFailed, ProviderError
 from harbor.providers.pyicloud_provider import PyiCloudProvider
@@ -423,7 +423,7 @@ def test_file_names_carry_the_extension_of_the_real_file_type(provider, api):
 
 
 def test_real_pyicloud_builds_type_based_resource_names():
-    from pyicloud.services.photos_cloudkit.mappers import build_photo_resource
+    from pyicloud.services.photos.mappers import build_photo_resource
 
     master = {"fields": {"resOriginalRes": {"value": {"downloadURL": "u", "size": 1}},
                          "resOriginalFileType": {"value": "public.png"}}}

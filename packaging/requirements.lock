@@ -1,4 +1,4 @@
-# Exact versions bundled into the DSM package (resolved 2026-11-10 for cp312 / manylinux2014).
+# Exact versions bundled into the DSM package (resolved 2026-11-19 for cp312 / manylinux2014).
 annotated-doc==0.0.6
 annotated-types==0.8.0
 anyio==4.16.0
@@ -25,7 +25,7 @@ protobuf==7.36.2
 pycparser==3.12
 pydantic-core==2.50.4
 pydantic==2.14.3
-pyicloud==2026.10.1
+pyicloud==2026.11.2
 pyyaml==6.0.3
 requests==2.34.2
 secretstorage==3.5.0  # Linux-only dependency of keyring
@@ -35,6 +35,6 @@ starlette==1.10.0
 tinyhtml==1.3.0
 typing-extensions==4.16.0
 typing-inspection==0.4.5
-tzlocal==5.3.1
+tzlocal==5.4.5
 urllib3==2.8.0
 uvicorn==0.54.0

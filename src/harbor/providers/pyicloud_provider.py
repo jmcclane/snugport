@@ -1,7 +1,7 @@
 """Real iCloud access through pyicloud (timlaing/pyicloud).
 
-NOTE: written against pyicloud 2026.10.1 and checked against its method
-signatures, but not yet exercised against a live Apple account (phase 2).
+Written against pyicloud 2026.11; tests/test_pyicloud_adapter.py checks the calls
+against the library's real classes.
 """
 
 from __future__ import annotations
@@ -209,7 +209,7 @@ class PyiCloudProvider:
         """The edited rendition. iCloud keeps it on the asset record (pyicloud
         only maps the master record's resources): resJPEGFull* for photos,
         resVidFull* for videos, resVidCompl* for the Live video of an edited photo."""
-        from pyicloud.services.photos_cloudkit.mappers import record_field_value
+        from pyicloud.services.photos.mappers import record_field_value
 
         prefix = "resVidCompl" if live_video else "resVidFull" if a.item_type == "movie" else "resJPEGFull"
         token = record_field_value(a.asset_record, f"{prefix}Res")

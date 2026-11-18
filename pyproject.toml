@@ -9,7 +9,7 @@ description = "iCloud Photos + Drive sync for NAS with proactive auth monitoring
 requires-python = ">=3.12"
 license = "MIT"
 dependencies = [
-  "pyicloud>=2026.10",
+  "pyicloud>=2026.11,<2026.12",  # its modules move between releases: raise together with packaging/requirements.lock
   "fastapi>=0.115",
   "uvicorn>=0.30",
   "pydantic>=2.7",
