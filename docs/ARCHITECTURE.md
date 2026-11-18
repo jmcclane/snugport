@@ -32,9 +32,11 @@ schedule, records what it did in a SQLite database and serves a dashboard.
 | `harbor/sync/photos.py`, `harbor/sync/drive.py` | The two job types |
 | `harbor/sync/common.py` | Downloads, path safety, trash, delete guard |
 | `harbor/providers/` | Access to iCloud behind one interface (`base.py`) |
-| `harbor/state.py` | SQLite: runs, events, known files |
+| `harbor/state.py` | SQLite: runs, events, known files, dashboard sessions |
 | `harbor/notify.py` | Notification channels |
-| `harbor/web.py`, `harbor/dashboard.html` | JSON API and the single-page dashboard |
+| `harbor/web.py`, `harbor/dashboard.html`, `harbor/login.html` | JSON API, the single-page dashboard and its sign-in page |
+| `harbor/runtime.py` | Holds the running service, swaps it when the configuration is saved, dashboard password |
+| `harbor/i18n.py`, `harbor/messages_en.json`, `harbor/ui_en.json` | English texts of the service and of the pages |
 | `harbor/config.py` | Configuration model (YAML) |
 
 ## Design decisions
@@ -55,6 +57,14 @@ When Apple changes the API, updating usually means raising the pinned version in
 
 **SQLite as the only state.** Runs, events and the list of known files live in one database
 file in the package's data directory. The Apple session is stored next to it.
+
+**Dashboard sign-in with sessions.** The dashboard has one user and a password, stored as a
+salted hash. Signing in sets a session cookie; the sessions are kept in the database as hashes
+and survive a restart. Repeated wrong attempts lock the sign-in for a growing time.
+
+**Written in German, looked up for English.** The texts of the service and of the pages are
+German in the code. With `language: en` they are looked up in a table, and a text without an
+entry appears in German rather than not at all. A test checks that every text has an entry.
 
 ## Sign-in and session monitoring
 
@@ -89,6 +99,8 @@ States per account: `ok` → `expiring_soon` → `needs_2fa` / `needs_password` 
   removing files.
 - **Delete guard:** a run stops if it would remove more than 10 % of the files or more than 50
   files (both configurable).
+- **Deleted on the NAS stays deleted:** a photo removed from the target folder by hand is not
+  downloaded again unless the job says so (`redownload_missing`).
 - **Dry run** for every job: shows what would happen without changing anything.
 - **Atomic downloads:** a file is written to `<name>.part`, its size is checked, and only then
   is it moved into place.

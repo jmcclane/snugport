@@ -2,8 +2,8 @@
 
 **English** | [Deutsch](INSTALL-DSM.de.md)
 
-The dashboard is currently available in German only. This guide gives the German labels as they
-appear on screen, with a translation where it helps.
+The dashboard starts in German and can be switched to English (step 3). This guide uses the
+English labels.
 
 ## Requirements
 
@@ -41,9 +41,11 @@ access.
 
 1. Open `http://<nas-ip>:8477` (or the icon in the DSM main menu). The user is `admin`, the
    password is the one from the wizard.
-2. **Konfiguration** (configuration): create the account, jobs and notifications in the form.
-   The view *Erweitert (YAML)* shows the same configuration as text. The minimum looks like
-   this:
+2. **English:** open *Konfiguration › Kanäle und Überwachung › Sprache*, choose *English* and
+   save with *Prüfen und speichern*. The dashboard, its messages and the notifications are
+   English from then on.
+3. **Configuration:** create the account, jobs and notifications in the form. The view
+   *Advanced (YAML)* shows the same configuration as text. The minimum looks like this:
 
    ```yaml
    accounts:
@@ -62,11 +64,10 @@ access.
        topic: a-long-secret-topic
    ```
 
-3. **Übersicht › Anmelden** (overview › sign in): enter the Apple password, then the six-digit
-   code from the device.
-4. Start a **Testlauf** (dry run) for each job. It shows what would be downloaded without
+4. **Overview › Sign in:** enter the Apple password, then the six-digit code from the device.
+5. Start a **Dry run** for each job (under *More*). It shows what would be downloaded without
    changing anything.
-5. Use **Testnachricht senden** (send test message) to make sure alerts arrive.
+6. Use **Send test message** to make sure alerts arrive.
 
 ### Storing the password or not
 
@@ -80,14 +81,15 @@ on the NAS in plain text. The file must be readable by `icloudharbor`.
 ### Taking over existing folders
 
 Harbor can sync into a folder that another tool filled before, and it recognises what is
-already there. **Always look at the dry run first:** "übernommen" means recognised, "neu" means
-it will be downloaded.
+already there. **Always look at the dry run first:** "adopted" means recognised, "new" means it
+will be downloaded.
 
 **Photos from icloudpd.** Set up the photo job the way icloudpd ran:
 
 | icloudpd | Harbor |
 |---|---|
-| `--folder-structure "{:%Y/%m}"` | Folder structure "Jahr / Monat" (year / month) |
+| `--folder-structure "{:%Y/%m}"` | Folder structure "Year / month" |
+| original and edit side by side as two files | In the view *Advanced (YAML)*: `one_visible_file: false` |
 | `--size adjusted --size original` | Versions: original and edited version |
 | `--live-photo-mov-filename-policy suffix` (default) | Name of the Live Photo video: `IMG_1234_HEVC.MOV` |
 | `--recent 500` | Scope: only the most recently added (500) or the whole library |
@@ -102,8 +104,7 @@ Harbor keeps them, so such photos are downloaded once more.
 over. If an existing file differs (for example after an interrupted transfer), Harbor downloads
 the version from iCloud and moves the existing one to `.harbor-trash/`. Files that no longer
 exist in iCloud are left alone, because Harbor only manages what it downloaded or took over
-itself. Exclude patterns of the previous tool belong in the field "Nicht synchronisieren" (do
-not sync).
+itself. Exclude patterns of the previous tool belong in the field "Do not sync".
 
 Two tools should never write to the same folder at the same time. Switch the previous tool off
 only after Harbor has run without errors for a few days.
@@ -119,12 +120,15 @@ only after Harbor has run without errors for a few days.
 - **Firewall:** if the DSM firewall is active, allow the application "iCloud Harbor".
 - **Port:** 8477 is fixed in the package (icon, firewall rule). Do not change `ui.port` in the
   configuration.
+- **Language:** *Configuration › Channels and monitoring › Language*. It applies to the
+  dashboard, its messages and the notifications. Events already logged keep their language.
 - **Package data:** `/var/packages/icloudharbor/var/` holds `config.yaml`, `harbor.db` (runs,
-  events, file list), `sessions/` (Apple session) and `harbor.log`.
+  events, file list, dashboard sessions), `sessions/` (Apple session), `ui_password` (the
+  dashboard password as a hash) and `harbor.log`.
 - **Updating:** install the new `.spk` manually. Settings, session and dashboard password are
   kept.
-- **Changing the dashboard password:** in the dashboard under *Configuration › channels and
-  monitoring › access to the dashboard*. All other devices are signed out afterwards. If the
+- **Changing the dashboard password:** in the dashboard under *Configuration › Channels and
+  monitoring › Dashboard access*. All other devices are signed out afterwards. If the
   password is forgotten, via SSH (this also lifts a lock):
 
   ```bash
@@ -141,7 +145,7 @@ DSM's reverse proxy accepts the encrypted connection and passes it on to Harbor 
    port `8477`.
 3. Under *Security › Certificate › Settings*, assign a valid certificate to the new entry.
 4. Open `https://<hostname>:<port>` and sign in. Only once that works:
-5. In the dashboard, under *access to the dashboard*, turn on **HTTPS only** and save. The
+5. In the dashboard, under *Dashboard access*, turn on **HTTPS only** and save. The
    browser then never sends the session unencrypted; signing in via `http://<nas-ip>:8477`
    is no longer possible.
 
@@ -166,7 +170,7 @@ sudo -u icloudharbor /var/packages/icloudharbor/target/bin/harbor check
 |---|---|
 | "Not compatible" during installation | The platform name is missing from the package's list: use the `noarch` package. The platform name is in the line `unique=` of `/etc.defaults/synoinfo.conf` and then belongs in `VARIANTS` in `packaging/build_spk.py` |
 | Package does not start | Port 8477 is in use or the configuration is broken; see `harbor.log` |
-| Job "Fehlgeschlagen: übergeordneter Ordner existiert nicht" (parent folder does not exist) | Wrong target path or volume not mounted; Harbor deliberately does not create volumes |
-| Job "Löschbremse" (delete guard) | Many files are suddenly missing in iCloud. Check, then choose "Löschungen erlauben" (allow deletions) in the dashboard |
+| Job "Failed": "The parent folder of … does not exist" | Wrong target path or volume not mounted; Harbor deliberately does not create volumes |
+| Job "Delete guard" | Many files are suddenly missing in iCloud. Check, then choose "Allow deletions" in the dashboard |
 | No write access | Give the user `icloudharbor` permissions on the shared folder |
-| Banner "Konfigurationsdatei ungültig" (configuration file invalid) | Correct it in the tab *Konfiguration*; until then the service runs without jobs |
+| Banner "The configuration file is invalid" | Correct it in the tab *Configuration*; until then the service runs without jobs |

@@ -59,7 +59,7 @@ Ordner › Bearbeiten › Berechtigungen*, oben „Interner Systembenutzer“ w�
    ```
 
 3. **Übersicht › Anmelden:** Apple-Passwort eingeben, dann den 6-stelligen Code vom Gerät.
-4. **Testlauf** je Job starten: zeigt, was geladen würde, ohne etwas zu ändern.
+4. **Testlauf** je Job starten (unter *Mehr*): zeigt, was geladen würde, ohne etwas zu ändern.
 5. **Testnachricht senden**, damit sicher ist, dass Alarme ankommen.
 
 ### Passwort merken oder nicht?
@@ -83,6 +83,7 @@ erkennt, was schon da ist. **Immer zuerst den Testlauf ansehen:** „übernommen
 | icloudpd | Harbor |
 |---|---|
 | `--folder-structure "{:%Y/%m}"` | Ordnerstruktur „Jahr / Monat“ |
+| Original und Bearbeitung nebeneinander als zwei Dateien | In der Ansicht *Erweitert (YAML)*: `one_visible_file: false` |
 | `--size adjusted --size original` | Fassungen: Original und bearbeitete Fassung |
 | `--live-photo-mov-filename-policy suffix` (Standard) | Name des Live-Photo-Videos: `IMG_1234_HEVC.MOV` |
 | `--recent 500` | Umfang: nur die zuletzt hinzugefügten (500) oder die gesamte Mediathek |
@@ -114,8 +115,12 @@ erst abschalten, wenn Harbor einige Tage fehlerfrei lief.
 - **Firewall:** Ist die DSM-Firewall aktiv, die Anwendung „iCloud Harbor“ erlauben.
 - **Port:** 8477 ist im Paket fest verdrahtet (Symbol, Firewall-Regel). `ui.port` in der
   Konfiguration daher nicht ändern.
+- **Sprache:** *Konfiguration › Kanäle und Überwachung › Sprache*, Deutsch oder Englisch. Sie
+  gilt für das Dashboard, seine Meldungen und die Benachrichtigungen. Bereits protokollierte
+  Ereignisse behalten ihre Sprache.
 - **Daten des Pakets:** `/var/packages/icloudharbor/var/` enthält `config.yaml`, `harbor.db`
-  (Läufe, Ereignisse, Dateiliste), `sessions/` (Apple-Sitzung), `harbor.log`.
+  (Läufe, Ereignisse, Dateiliste, Sitzungen des Dashboards), `sessions/` (Apple-Sitzung),
+  `ui_password` (das Dashboard-Passwort als Hash), `harbor.log`.
 - **Aktualisieren:** neues `.spk` manuell installieren; Einstellungen, Sitzung und
   Dashboard-Passwort bleiben.
 - **Dashboard-Passwort ändern:** im Dashboard unter *Konfiguration › Kanäle und Überwachung ›

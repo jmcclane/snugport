@@ -33,9 +33,11 @@ aus.
 | `harbor/sync/photos.py`, `harbor/sync/drive.py` | Die beiden Job-Arten |
 | `harbor/sync/common.py` | Downloads, Pfadschutz, Papierkorb, Löschbremse |
 | `harbor/providers/` | Zugriff auf iCloud hinter einer Schnittstelle (`base.py`) |
-| `harbor/state.py` | SQLite: Läufe, Ereignisse, bekannte Dateien |
+| `harbor/state.py` | SQLite: Läufe, Ereignisse, bekannte Dateien, Sitzungen des Dashboards |
 | `harbor/notify.py` | Benachrichtigungskanäle |
-| `harbor/web.py`, `harbor/dashboard.html` | JSON-API und das Dashboard als einzelne Seite |
+| `harbor/web.py`, `harbor/dashboard.html`, `harbor/login.html` | JSON-API, das Dashboard als einzelne Seite und seine Anmeldeseite |
+| `harbor/runtime.py` | Hält den laufenden Dienst, tauscht ihn beim Speichern der Konfiguration, Dashboard-Passwort |
+| `harbor/i18n.py`, `harbor/messages_en.json`, `harbor/ui_en.json` | Englische Texte des Dienstes und der Seiten |
 | `harbor/config.py` | Konfigurationsmodell (YAML) |
 
 ## Entwurfsentscheidungen
@@ -57,6 +59,15 @@ und die Anmeldevarianten in einer Sitzung abdeckt. Alle Aufrufe laufen über
 
 **SQLite als einziger Zustand.** Läufe, Ereignisse und die Liste der bekannten Dateien liegen in
 einer Datenbankdatei im Datenverzeichnis des Pakets. Die Apple-Sitzung wird daneben gespeichert.
+
+**Anmeldung am Dashboard mit Sitzungen.** Das Dashboard hat einen Benutzer und ein Passwort, das
+als gesalzener Hash gespeichert ist. Die Anmeldung setzt ein Sitzungs-Cookie; die Sitzungen
+liegen als Hash in der Datenbank und überleben einen Neustart. Wiederholte Fehlversuche sperren
+die Anmeldung für eine wachsende Zeit.
+
+**Deutsch geschrieben, für Englisch nachgeschlagen.** Die Texte des Dienstes und der Seiten
+stehen deutsch im Code. Mit `language: en` werden sie in einer Tabelle nachgeschlagen; ein Text
+ohne Eintrag erscheint deutsch statt gar nicht. Ein Test prüft, dass jeder Text einen Eintrag hat.
 
 ## Anmeldung und Sitzungsüberwachung
 
@@ -91,6 +102,8 @@ Zustände pro Konto: `ok` → `expiring_soon` → `needs_2fa` / `needs_password`
   (`.harbor-trash/`), statt sie zu entfernen.
 - **Löschbremse:** Ein Lauf stoppt, wenn er mehr als 10 % der Dateien oder mehr als 50 Dateien
   entfernen würde (beides einstellbar).
+- **Auf dem NAS gelöscht bleibt gelöscht:** Ein von Hand aus dem Zielordner entferntes Foto
+  wird nicht erneut geladen, außer der Job verlangt es (`redownload_missing`).
 - **Testlauf** für jeden Job: zeigt, was geschehen würde, ohne etwas zu ändern.
 - **Atomare Downloads:** Eine Datei wird nach `<name>.part` geschrieben, ihre Größe geprüft und
   erst dann an ihren Platz verschoben.
