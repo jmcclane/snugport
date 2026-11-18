@@ -193,6 +193,8 @@ class Config(BaseModel):
     drive: list[DriveJob] = []
     notifications: list[NotifyChannel] = []
     ui: UiCfg = UiCfg()
+    # Language of the dashboard and the sign-in page.
+    language: Literal["de", "en"] = "de"
     # Alert when a job has not finished successfully for this long.
     stale_after_hours: int = Field(48, ge=1)
 

@@ -40,6 +40,18 @@ input:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+// Texts are written in German. The tag T looks them up in the English table when the page is served in English.
+const LANG = document.documentElement.lang, EN = /*EN*/{};
+function T(parts, ...vals) { const en = LANG === "en" && EN[parts.raw.join("{}")];
+  return en ? en.replace(/\{(\d+)\}/g, (_, i) => vals[i]) : parts.reduce((out, p, i) => out + vals[i - 1] + p); }
+if (LANG === "en") {  // the texts of the page itself
+  const en = s => EN[s.trim()] ? s.replace(s.trim(), () => EN[s.trim()]) : s;
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) if (en(n.nodeValue) !== n.nodeValue) n.nodeValue = en(n.nodeValue);
+  document.querySelectorAll("[placeholder], [aria-label]").forEach(e => { for (const a of ["placeholder", "aria-label"])
+    if (e.hasAttribute(a)) e.setAttribute(a, en(e.getAttribute(a))); });
+  document.title = en(document.title);
+}
 $("user").focus();
 $("f").addEventListener("submit", async ev => {
   ev.preventDefault();
@@ -49,9 +61,9 @@ $("f").addEventListener("submit", async ev => {
       body: JSON.stringify({ username: $("user").value, password: $("pass").value, remember: $("keep").checked }) });
     if (res.ok) { location.href = "/"; return; }
     const data = await res.json().catch(() => ({}));
-    $("err").textContent = typeof data.detail === "string" ? data.detail : `Fehler ${res.status}`;
+    $("err").textContent = typeof data.detail === "string" ? data.detail : T`Fehler ${res.status}`;
     $("pass").value = ""; $("pass").focus();
-  } catch (e) { $("err").textContent = "Keine Verbindung zum Dienst."; }
+  } catch (e) { $("err").textContent = T`Keine Verbindung zum Dienst.`; }
   $("go").disabled = false;
 });
 </script>

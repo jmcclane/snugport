@@ -49,6 +49,8 @@ needed, and shows everything in a dashboard.
   with each day's runs, events and a dry run.
 - **Sign-in page** with "stay signed in", sign-out, password change in the dashboard and a lock
   after repeated wrong attempts; HTTPS only if wanted.
+- **German or English:** the language of the dashboard and the sign-in page is a setting
+  (`language: en`), German being the default.
 - **Configuration by form** (one tab per account) or as YAML in the advanced view. Both show
   the same configuration.
 
@@ -112,6 +114,7 @@ The VM test needs `qemu` and installs the package in a throwaway virtual machine
 |---|---|---|
 | Sync and sign-in logic | `tests/test_auth.py`, `tests/test_sync.py` with a simulated iCloud | States, reminders, early warning, trash, delete guard, path protection, scheduler |
 | Dashboard and API | `tests/test_web.py` | Password protection, CSRF protection, configuration editor, error cases |
+| Languages | `tests/test_i18n.py` | Every text of the dashboard and the sign-in page has an English one |
 | pyicloud adapter | `tests/test_pyicloud_adapter.py` against the library's real classes, without network | Calls and signatures match the pinned pyicloud version |
 | Package contents | `tests/test_spk.py` | Structure, INFO fields, CPU type of every binary, glibc requirement |
 | Package scripts | `tests/test_scripts.py` in sh, bash and dash | Install, start/stop/status, port conflict, stale PID, upgrade |

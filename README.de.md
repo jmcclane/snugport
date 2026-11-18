@@ -50,6 +50,8 @@ nötig ist, und zeigt alles in einem Dashboard.
   letzten 30 Tage mit den Läufen jedes Tages, Ereignisse und Testlauf.
 - **Anmeldeseite** mit „Angemeldet bleiben“, Abmelden, Passwortwechsel im Dashboard und einer
   Sperre nach wiederholten Fehlversuchen; auf Wunsch nur über HTTPS.
+- **Deutsch oder Englisch:** Die Sprache von Dashboard und Anmeldeseite ist eine Einstellung
+  (`language: en`), Standard ist Deutsch.
 - **Konfiguration per Formular** (ein Tab pro Konto) oder als YAML in der erweiterten Ansicht.
   Beide zeigen dieselbe Konfiguration.
 
@@ -113,6 +115,7 @@ Der VM-Test braucht `qemu` und installiert das Paket in einer Wegwerf-VM (Debian
 |---|---|---|
 | Sync- und Anmeldelogik | `tests/test_auth.py`, `tests/test_sync.py` mit simuliertem iCloud | Zustände, Erinnerungen, Vorwarnung, Papierkorb, Löschbremse, Pfadschutz, Zeitplanung |
 | Dashboard und API | `tests/test_web.py` | Passwortschutz, CSRF-Schutz, Konfigurationseditor, Fehlerfälle |
+| Sprachen | `tests/test_i18n.py` | Jeder Text von Dashboard und Anmeldeseite hat eine englische Entsprechung |
 | pyicloud-Anbindung | `tests/test_pyicloud_adapter.py` gegen die echten Klassen der Bibliothek, ohne Netz | Aufrufe und Signaturen passen zur festgelegten pyicloud-Version |
 | Paketinhalt | `tests/test_spk.py` | Aufbau, INFO-Felder, CPU-Typ jeder Binärdatei, glibc-Bedarf |
 | Paketskripte | `tests/test_scripts.py` in sh, bash und dash | Installation, Start/Stop/Status, Portkonflikt, verwaiste PID, Upgrade |

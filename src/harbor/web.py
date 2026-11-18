@@ -173,17 +173,25 @@ def create_app(rt: Runtime, run_scheduler: bool = True) -> FastAPI:
     def healthz():
         return {"status": "up"}
 
+    def page(name: str) -> str:
+        # The pages are written in German; for English they get the table their texts are looked up in.
+        html = (HERE / name).read_text(encoding="utf-8")
+        if rt.service.cfg.language == "en":
+            table = (HERE / "ui_en.json").read_text(encoding="utf-8").replace("</", "<\\/")
+            html = html.replace('<html lang="de">', '<html lang="en">', 1).replace("EN = /*EN*/{};", f"EN = {table};", 1)
+        return html
+
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request, response: Response):
         if not signed_in(request, response):
             return RedirectResponse("/login", 303)
-        return (HERE / "dashboard.html").read_text(encoding="utf-8")
+        return page("dashboard.html")
 
     @app.get("/login", response_class=HTMLResponse)
     def login_page(request: Request):
         if signed_in(request):
             return RedirectResponse("/", 303)
-        return (HERE / "login.html").read_text(encoding="utf-8")
+        return page("login.html")
 
     @app.post("/api/login", dependencies=[Depends(csrf)])
     def ui_login(body: UiLoginBody, request: Request, response: Response):
