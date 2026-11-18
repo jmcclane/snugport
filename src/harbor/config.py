@@ -193,7 +193,7 @@ class Config(BaseModel):
     drive: list[DriveJob] = []
     notifications: list[NotifyChannel] = []
     ui: UiCfg = UiCfg()
-    # Language of the dashboard and the sign-in page.
+    # Language of the dashboard, of messages and of notifications.
     language: Literal["de", "en"] = "de"
     # Alert when a job has not finished successfully for this long.
     stale_after_hours: int = Field(48, ge=1)
@@ -278,7 +278,8 @@ def form_to_text(form: dict) -> str:
         data.pop("data_dir", None)
     if not data:
         return STARTER
-    return "# iCloud Harbor - Konfiguration (im Dashboard erzeugt)\n" + yaml.safe_dump(
+    head = "configuration (created in the dashboard)" if cfg.language == "en" else "Konfiguration (im Dashboard erzeugt)"
+    return f"# iCloud Harbor - {head}\n" + yaml.safe_dump(
         data, sort_keys=False, allow_unicode=True, default_flow_style=False, width=100)
 
 

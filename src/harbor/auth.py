@@ -23,6 +23,7 @@ from datetime import datetime, timedelta
 from typing import Any, Callable
 
 from .config import AccountCfg, AuthCfg
+from .i18n import tr
 from .notify import Notifier
 from .providers.base import AccountBusy, AuthRequired, AuthStatus, LoginFailed, Provider, ProviderError, short_error
 from .state import State, iso, parse, utcnow
@@ -65,7 +66,7 @@ class AuthManager:
     def _hold(self):
         """Serialise use of the account; a running sync job holds the lock."""
         if not self.lock.acquire(timeout=self.busy_timeout):
-            raise AccountBusy("Für dieses Konto läuft gerade ein Sync. Bitte danach erneut versuchen.")
+            raise AccountBusy(tr("Für dieses Konto läuft gerade ein Sync. Bitte danach erneut versuchen."))
         try:
             yield
         finally:
@@ -120,7 +121,7 @@ class AuthManager:
             lived = (now - since).days
             if lived >= MIN_OBSERVED_LIFETIME_DAYS:
                 fields["observed_lifetime_days"] = lived  # sharpens the next early warning
-                detail = f"{detail} Die Sitzung hielt {lived} Tage.".strip()
+                detail = (detail + " " + tr("Die Sitzung hielt {lived} Tage.", lived=lived)).strip()
         if new != old:
             fields["state_since"] = iso(now)
             self.state.event("info" if new in USABLE else "error", f"account:{self.name}", f"Status {old} -> {new}. {detail}".strip())
@@ -129,12 +130,12 @@ class AuthManager:
         who = f"{self.name} ({self.account.apple_id})"
         remind = timedelta(hours=self.cfg.reminder_interval_hours)
         if new in ("needs_2fa", "needs_password") and not self._renewing:
-            what = "ein neuer Bestätigungscode (2FA)" if new == "needs_2fa" else "eine neue Anmeldung mit Passwort"
+            what = tr("ein neuer Bestätigungscode (2FA)") if new == "needs_2fa" else tr("eine neue Anmeldung mit Passwort")
             self.notifier.send(
                 "auth_required",
-                f"iCloud-Anmeldung nötig: {self.name}",
-                f"Für {who} ist {what} erforderlich. Alle Sync-Jobs dieses Kontos pausieren, "
-                f"bis die Anmeldung im Dashboard erneuert wurde. {detail}".strip(),
+                tr("iCloud-Anmeldung nötig: {name}", name=self.name),
+                (tr("Für {who} ist {what} erforderlich. Alle Sync-Jobs dieses Kontos pausieren, "
+                    "bis die Anmeldung im Dashboard erneuert wurde.", who=who, what=what) + " " + detail).strip(),
                 key=self._key("required"),
                 min_interval=None if new != old else remind,
                 account=self.name,
@@ -142,8 +143,8 @@ class AuthManager:
         elif new == "error":
             self.notifier.send(
                 "auth_error",
-                f"iCloud nicht erreichbar: {self.name}",
-                f"Die Sitzung von {who} konnte mehrfach nicht geprüft werden: {detail}",
+                tr("iCloud nicht erreichbar: {name}", name=self.name),
+                tr("Die Sitzung von {who} konnte mehrfach nicht geprüft werden: {detail}", who=who, detail=detail),
                 key=self._key("error"),
                 min_interval=None if new != old else remind,
                 account=self.name,
@@ -152,9 +153,9 @@ class AuthManager:
             exp = self.expected_expiry()
             self.notifier.send(
                 "auth_expiring",
-                f"iCloud-Sitzung läuft bald ab: {self.name}",
-                f"Die Sitzung von {who} läuft voraussichtlich in {self.days_left()} Tagen ab "
-                f"({exp:%d.%m.%Y}). Jetzt im Dashboard erneuern, um eine Sync-Pause zu vermeiden.",
+                tr("iCloud-Sitzung läuft bald ab: {name}", name=self.name),
+                tr("Die Sitzung von {who} läuft voraussichtlich in {days} Tagen ab ({date}). Jetzt im Dashboard "
+                   "erneuern, um eine Sync-Pause zu vermeiden.", who=who, days=self.days_left(), date=exp.strftime(tr("%d.%m.%Y"))),
                 key=self._key("expiring"),
                 min_interval=remind,
                 account=self.name,
@@ -163,8 +164,8 @@ class AuthManager:
         if new in USABLE and old in ("needs_2fa", "needs_password", "error") and alarmed:
             self.notifier.send(
                 "auth_restored",
-                f"iCloud-Anmeldung wieder in Ordnung: {self.name}",
-                f"{who} ist wieder angemeldet. Die Sync-Jobs laufen weiter.",
+                tr("iCloud-Anmeldung wieder in Ordnung: {name}", name=self.name),
+                tr("{who} ist wieder angemeldet. Die Sync-Jobs laufen weiter.", who=who),
                 account=self.name,
             )
             self.notifier.clear(self._key("required"))
@@ -183,7 +184,7 @@ class AuthManager:
             return
         text = short_error(str(exc))
         self.state.set_setting(key, f"{iso(self.clock())}|{text}")
-        self.state.event("error", f"account:{self.name}", f"Anmeldung fehlgeschlagen: {text}")
+        self.state.event("error", f"account:{self.name}", tr("Anmeldung fehlgeschlagen: {text}", text=text))
 
     def _usable_state(self) -> str:
         if not self.row["trusted_since"]:
@@ -191,7 +192,7 @@ class AuthManager:
             self.state.update_account(self.name, trusted_since=iso(self.clock()))
         left = self.days_left()
         if left is not None and left <= self.cfg.warn_days_before_expiry:
-            return self._set("expiring_soon", f"Voraussichtlich noch {left} Tage gültig.")
+            return self._set("expiring_soon", tr("Voraussichtlich noch {left} Tage gültig.", left=left))
         return self._set("ok")
 
     def _from_status(self, st: AuthStatus, fresh_2fa: bool = False) -> str:
@@ -201,8 +202,8 @@ class AuthManager:
             return self._usable_state()
         # st.detail says why a stored session was not accepted - shown in the dashboard and the log
         if st.requires_2fa or (st.authenticated and not st.trusted):
-            return self._set("needs_2fa", f"Apple verlangt einen Bestätigungscode. {st.detail}".strip())
-        return self._set("needs_password", f"Keine gültige Sitzung. {st.detail}".strip())
+            return self._set("needs_2fa", (tr("Apple verlangt einen Bestätigungscode.") + " " + st.detail).strip())
+        return self._set("needs_password", (tr("Keine gültige Sitzung.") + " " + st.detail).strip())
 
     # --- operations ---------------------------------------------------------
     def check(self) -> str:
@@ -231,7 +232,7 @@ class AuthManager:
                 try:
                     st = self.provider.login(self._pw())
                 except LoginFailed as exc:
-                    return self._set("needs_password", f"Anmeldung abgelehnt: {exc}")
+                    return self._set("needs_password", tr("Anmeldung abgelehnt: {error}", error=exc))
                 except ProviderError as exc:
                     return self._set("error", str(exc))
             elif before == "needs_2fa" and not st.requires_2fa and not st.authenticated:
@@ -250,7 +251,7 @@ class AuthManager:
                 self._password = password
             pw = self._pw()
             if not pw:
-                raise LoginFailed("Kein Passwort hinterlegt - bitte eingeben.")
+                raise LoginFailed(tr("Kein Passwort hinterlegt - bitte eingeben."))
             self._renewing = self.usable
             try:
                 try:
@@ -272,7 +273,7 @@ class AuthManager:
         with self._hold():
             code = "".join(ch for ch in code if ch.isdigit())
             if len(code) != 6:
-                raise LoginFailed("Der Code muss 6 Ziffern haben.")
+                raise LoginFailed(tr("Der Code muss 6 Ziffern haben."))
             try:
                 st = self.provider.submit_2fa(code)
             except ProviderError as exc:

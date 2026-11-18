@@ -738,7 +738,7 @@ function globalTab() {
       hint(T`Nur einschalten, wenn das Dashboard über einen HTTPS-Reverse-Proxy erreichbar ist. Über http://…:8477 ist dann keine Anmeldung mehr möglich.`) +
       `<div class="fld wide">` + (UI.fixed ? `<span class="fh">${T`Das Passwort ist über eine Umgebungsvariable festgelegt und lässt sich hier nicht ändern.`}</span>`
         : `<div><button class="b" data-act="pw-change">${UI.protected ? T`Passwort ändern …` : T`Passwort festlegen …`}</button></div>`) + `</div>`)) +
-    section(T`Sprache`, T`Gilt für das Dashboard und die Anmeldeseite.`, card(fSelect("language", T`Sprache`, [["de", "Deutsch"], ["en", "English"]])));
+    section(T`Sprache`, T`Gilt für Dashboard, Meldungen und Benachrichtigungen.`, card(fSelect("language", T`Sprache`, [["de", "Deutsch"], ["en", "English"]])));
 }
 
 function drawForm() {

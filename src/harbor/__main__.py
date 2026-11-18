@@ -9,6 +9,7 @@ import logging
 import os
 import sys
 
+from .i18n import tr
 from .providers.base import ProviderError
 from .runtime import Runtime
 
@@ -68,12 +69,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.cmd == "set-ui-password":
             typed = sys.stdin.isatty()
-            pw = getpass.getpass("Neues Passwort: ") if typed else sys.stdin.readline().rstrip("\n")
+            pw = getpass.getpass(tr("Neues Passwort: ")) if typed else sys.stdin.readline().rstrip("\n")
             if len(pw) < 8:
-                print("Fehler: Das Passwort braucht mindestens 8 Zeichen.", file=sys.stderr)
+                print(tr("Fehler: Das Passwort braucht mindestens 8 Zeichen."), file=sys.stderr)
                 return 1
-            if typed and getpass.getpass("Neues Passwort wiederholen: ") != pw:
-                print("Fehler: Die beiden Eingaben stimmen nicht überein. Das Passwort wurde nicht geändert.", file=sys.stderr)
+            if typed and getpass.getpass(tr("Neues Passwort wiederholen: ")) != pw:
+                print(tr("Fehler: Die beiden Eingaben stimmen nicht überein. Das Passwort wurde nicht geändert."), file=sys.stderr)
                 return 1
             rt.set_ui_password(pw)
             return 0
@@ -88,17 +89,17 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if run["status"] in ("ok", "partial") else 1
         if args.cmd == "login":
             m = svc.auth[args.account]
-            state = m.login(None if m.account.resolve_password() else getpass.getpass("Apple-ID-Passwort: "))
+            state = m.login(None if m.account.resolve_password() else getpass.getpass(tr("Apple-ID-Passwort: ")))
             if state == "needs_2fa":
-                state = m.submit_2fa(input("6-stelliger Code vom Apple-Gerät: "))
+                state = m.submit_2fa(input(tr("6-stelliger Code vom Apple-Gerät: ")))
             print(f"Status: {state}")
             return 0 if m.usable else 2
         if args.cmd == "notify-test":
-            for d in svc.notifier.send("test", "Testnachricht", "iCloud Harbor kann Benachrichtigungen senden."):
-                print(f"{d.channel}: {'ok' if d.ok else 'FEHLER ' + d.error}")
+            for d in svc.notifier.send("test", tr("Testnachricht"), tr("iCloud Harbor kann Benachrichtigungen senden.")):
+                print(f"{d.channel}: {'ok' if d.ok else tr('FEHLER') + ' ' + d.error}")
             return 0
     except (ProviderError, KeyError) as exc:
-        print(f"Fehler: {exc}", file=sys.stderr)
+        print(tr("Fehler: {error}", error=exc), file=sys.stderr)
         return 1
     return 0
 

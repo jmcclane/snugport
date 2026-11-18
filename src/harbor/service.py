@@ -9,9 +9,10 @@ import threading
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
-from . import __version__
+from . import __version__, i18n
 from .auth import AuthManager
 from .config import Config, DriveJob, PhotosJob
+from .i18n import tr
 from .notify import Notifier
 from .providers import Provider, make_provider
 from .providers.base import AuthRequired, ProviderError, short_error
@@ -36,7 +37,7 @@ def _fmt_bytes(n: int) -> str:
 
 
 def _fmt_count(n: int) -> str:
-    return f"{n:,}".replace(",", ".")
+    return f"{n:,}" if i18n.language == "en" else f"{n:,}".replace(",", ".")
 
 
 def _fmt_duration(seconds: int) -> str:
@@ -49,11 +50,11 @@ def _fmt_duration(seconds: int) -> str:
 def _summary(stats: dict) -> str:
     """What a run did, for a push message: only what is not zero."""
     parts = [f"{_fmt_count(stats[k])} {label}" for k, label in (
-        ("downloaded", "neu"), ("updated", "aktualisiert"), ("adopted", "übernommen"), ("moved", "verschoben"),
-        ("trashed", "in den Papierkorb"), ("deleted", "gelöscht")) if stats.get(k)]
+        ("downloaded", tr("neu")), ("updated", tr("aktualisiert")), ("adopted", tr("übernommen")), ("moved", tr("verschoben")),
+        ("trashed", tr("in den Papierkorb")), ("deleted", tr("gelöscht"))) if stats.get(k)]
     if stats.get("bytes"):
         parts.append(_fmt_bytes(stats["bytes"]))
-    return " · ".join([*(parts or ["Keine Änderungen"]), _fmt_duration(stats.get("seconds", 0))])
+    return " · ".join([*(parts or [tr("Keine Änderungen")]), _fmt_duration(stats.get("seconds", 0))])
 
 
 class JobBusy(Exception):
@@ -70,6 +71,7 @@ class Service:
         clock: Callable[[], datetime] = utcnow,
     ):
         self.cfg = cfg
+        i18n.set_language(cfg.language)
         self.clock = clock
         self.state = state or State(cfg.data_dir / "harbor.db")
         self.notifier = notifier or Notifier(cfg.notifications, self.state, clock=clock)
@@ -92,8 +94,8 @@ class Service:
     def _claim(self, name: str, dry_run: bool = False) -> None:
         with self._guard:
             if name in self._running:
-                kind = "ein Testlauf" if self._dry.get(name) else "ein echter Lauf"
-                raise JobBusy(f"Für '{name}' läuft oder wartet bereits {kind}.")
+                kind = tr("ein Testlauf") if self._dry.get(name) else tr("ein echter Lauf")
+                raise JobBusy(tr("Für '{name}' läuft oder wartet bereits {kind}.", name=name, kind=kind))
             self._running.add(name)
             self._dry[name] = dry_run
 
@@ -105,7 +107,7 @@ class Service:
 
     def set_paused(self, paused: bool) -> None:
         self.state.set_setting("scheduler_paused", "1" if paused else "0")
-        self.state.event("info", "scheduler", "Automatische Läufe angehalten." if paused else "Automatische Läufe fortgesetzt.")
+        self.state.event("info", "scheduler", tr("Automatische Läufe angehalten.") if paused else tr("Automatische Läufe fortgesetzt."))
 
     def run_job(self, name: str, dry_run: bool = False, allow_deletes: bool = False, full: bool = False) -> dict[str, Any]:
         """Run one job now (blocking). Returns the finished run record.
@@ -121,10 +123,10 @@ class Service:
             try:
                 self._run_claimed(name, dry_run, allow_deletes, full)
             except AuthRequired as exc:
-                self.state.event("error", f"job:{name}", f"Nicht gestartet: {exc}")
+                self.state.event("error", f"job:{name}", tr("Nicht gestartet: {error}", error=exc))
             except Exception as exc:
                 log.exception("job %s could not be started", name)
-                self.state.event("error", f"job:{name}", f"Nicht gestartet: {exc}")
+                self.state.event("error", f"job:{name}", tr("Nicht gestartet: {error}", error=exc))
 
         t = threading.Thread(target=work, name=f"job-{name}", daemon=True)
         t.start()
@@ -163,10 +165,10 @@ class Service:
         try:
             with auth.lock:  # one iCloud session per account -> one job at a time
                 if (not auth.usable or not auth.loaded) and auth.check() not in ("ok", "expiring_soon"):
-                    raise AuthRequired(f"Konto '{job.account}' ist nicht angemeldet ({auth.current}).")
+                    raise AuthRequired(tr("Konto '{account}' ist nicht angemeldet ({state}).", account=job.account, state=auth.current))
                 if not auth.loaded:
-                    raise AuthRequired(f"Die Sitzung von '{job.account}' konnte nicht geladen werden: "
-                                       "iCloud ist gerade nicht erreichbar.")
+                    raise AuthRequired(tr("Die Sitzung von '{account}' konnte nicht geladen werden: "
+                                          "iCloud ist gerade nicht erreichbar.", account=job.account))
                 return self._execute(job, auth, dry_run, allow_deletes, full)
         finally:
             with self._guard:
@@ -184,20 +186,20 @@ class Service:
         stop = lambda: job.name in self._cancel
         began = self.clock()
         if not dry_run:
-            self.notifier.send("sync_started", f"Sync gestartet: {job.name}",
-                               f"{'Fotos' if isinstance(job, PhotosJob) else 'Drive'} · Konto {job.account}"
-                               + (" · vollständiger Abgleich" if full and getattr(job, "recent", None) else ""),
+            self.notifier.send("sync_started", tr("Sync gestartet: {name}", name=job.name),
+                               f"{tr('Fotos') if isinstance(job, PhotosJob) else 'Drive'} · " + tr("Konto {account}", account=job.account)
+                               + (" · " + tr("vollständiger Abgleich") if full and getattr(job, "recent", None) else ""),
                                account=job.account)
         try:
             if not job.target.parent.is_dir():
                 # e.g. volume not mounted: creating it would fill the system partition
-                raise OSError(f"Der übergeordnete Ordner von {job.target} existiert nicht (Volume nicht eingehängt?).")
+                raise OSError(tr("Der übergeordnete Ordner von {target} existiert nicht (Volume nicht eingehängt?).", target=job.target))
             job.target.mkdir(exist_ok=True)
             if not os.access(job.target, os.R_OK | os.W_OK | os.X_OK):
                 # Checked up front: otherwise every single download fails with the same error.
                 raise OSError(
-                    f"Keine Lese- und Schreibrechte auf {job.target}. Der Dienst läuft als Benutzer "
-                    f"'{getpass.getuser()}'; dieser braucht Lesen/Schreiben auf dem Ordner.")
+                    tr("Keine Lese- und Schreibrechte auf {target}. Der Dienst läuft als Benutzer "
+                       "'{user}'; dieser braucht Lesen/Schreiben auf dem Ordner.", target=job.target, user=getpass.getuser()))
             for attempt in (1, 2):
                 try:
                     if isinstance(job, PhotosJob):
@@ -211,11 +213,11 @@ class Service:
                     # everything transferred so far is already recorded.
                     if attempt == 2 or auth.check() not in ("ok", "expiring_soon"):
                         raise
-                    self.state.event("info", f"job:{job.name}", "Sitzung während des Laufs erneuert, Lauf wird fortgesetzt.")
+                    self.state.event("info", f"job:{job.name}", tr("Sitzung während des Laufs erneuert, Lauf wird fortgesetzt."))
             if stats["failed"]:
-                status, error = "partial", f"{stats['failed']} Dateien fehlgeschlagen"
+                status, error = "partial", tr("{count} Dateien fehlgeschlagen", count=stats["failed"])
         except Cancelled:
-            status, error = "cancelled", "Vom Benutzer abgebrochen."
+            status, error = "cancelled", tr("Vom Benutzer abgebrochen.")
         except AuthRequired as exc:
             status, error = "auth", str(exc)
         except DeleteBrake as exc:
@@ -232,7 +234,7 @@ class Service:
             self.state.set_setting(f"missing:{job.name}", f"{stats.get('missing', 0)} {stats.get('missing_bytes', 0)}")
         self.state.finish_run(run_id, status, stats, error, self.clock())
         self.state.event("info" if status in (*GOOD, "cancelled") else "error", f"job:{job.name}",
-                         f"Lauf {status}{' (Testlauf)' if dry_run else ''}. {error}".strip())
+                         (tr("Lauf {status}.", status=status + (" " + tr("(Testlauf)") if dry_run else "")) + " " + error).strip())
         if status not in ("ok", "cancelled"):
             # The dashboard's data is a database; the service log is what remains readable without it.
             log.error("job %s ended as %s%s after %s s: %s%s", job.name, status, " (dry run)" if dry_run else "",
@@ -245,19 +247,19 @@ class Service:
         if status == "auth":
             auth.check()  # flips the account state and sends the auth alert
         elif status == "blocked":
-            self.notifier.send("delete_brake", f"Löschbremse ausgelöst: {job.name}", error,
+            self.notifier.send("delete_brake", tr("Löschbremse ausgelöst: {name}", name=job.name), error,
                                key=f"sync:{job.name}:brake", min_interval=FAIL_THROTTLE, account=job.account)
         elif status == "failed" or status == "partial":
             detail = "; ".join(stats.get("errors", [])[:3])
-            self.notifier.send("sync_failed", f"Sync fehlgeschlagen: {job.name}",
+            self.notifier.send("sync_failed", tr("Sync fehlgeschlagen: {name}", name=job.name),
                                short_error(f"{error}{' - ' + detail if detail else ''}", 200), key=key,
                                min_interval=FAIL_THROTTLE, account=job.account)
         if status == "ok" and not dry_run:
             if self.state.notif_last(key) or prev_status in ("failed", "partial", "blocked"):
-                self.notifier.send("sync_recovered", f"Sync läuft wieder: {job.name}",
-                                   "Der letzte Lauf war erfolgreich.", account=job.account)
+                self.notifier.send("sync_recovered", tr("Sync läuft wieder: {name}", name=job.name),
+                                   tr("Der letzte Lauf war erfolgreich."), account=job.account)
             self.notifier.clear(f"sync:{job.name}:")
-            self.notifier.send("sync_summary", f"Sync erfolgreich: {job.name}", _summary(stats), account=job.account)
+            self.notifier.send("sync_summary", tr("Sync erfolgreich: {name}", name=job.name), _summary(stats), account=job.account)
 
     def _schedule(self, job) -> tuple[str | None, int]:
         """(time of day, minutes): the job's own schedule, else its account's. A time of day wins."""
@@ -269,8 +271,8 @@ class Service:
     def schedule_text(self, job) -> str:
         daily_at, minutes = self._schedule(job)
         if daily_at:
-            return f"täglich um {daily_at}"
-        return f"alle {minutes // 60} h" if minutes % 60 == 0 else f"alle {minutes} min"
+            return tr("täglich um {time}", time=daily_at)
+        return tr("alle {hours} h", hours=minutes // 60) if minutes % 60 == 0 else tr("alle {minutes} min", minutes=minutes)
 
     def next_due(self, name: str) -> datetime | None:
         """When the scheduler will start the job next (None = disabled).
@@ -324,9 +326,9 @@ class Service:
             age = self.clock() - ref
             if age > limit:
                 self.notifier.send(
-                    "job_stale", f"Job ohne erfolgreichen Lauf: {job.name}",
-                    f"'{job.name}' hatte seit {age.days} Tagen {age.seconds // 3600} Stunden keinen erfolgreichen "
-                    f"Lauf. Kontostatus: {self.auth[job.account].current}.",
+                    "job_stale", tr("Job ohne erfolgreichen Lauf: {name}", name=job.name),
+                    tr("'{name}' hatte seit {days} Tagen {hours} Stunden keinen erfolgreichen Lauf. Kontostatus: {state}.",
+                       name=job.name, days=age.days, hours=age.seconds // 3600, state=self.auth[job.account].current),
                     key=f"stale:{job.name}", min_interval=STALE_THROTTLE, account=job.account)
             else:
                 self.notifier.clear(f"stale:{job.name}")
@@ -355,7 +357,7 @@ class Service:
         """Empty the history chart and the list of runs (see ``State.clear_runs`` for what stays)."""
         self.state.clear_runs()
         self.state.set_setting("history_cleared", str(max((r["id"] for r in self.state.runs(limit=1)), default=0)))
-        self.state.event("info", "history", "Verlauf gelöscht.")
+        self.state.event("info", "history", tr("Verlauf gelöscht."))
 
     def history(self, days: int = 30) -> dict[str, Any]:
         """Per local calendar day and job: files transferred, bytes, runs, failed runs."""

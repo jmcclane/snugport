@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from ..i18n import tr
 from .base import (AuthRequired, AuthStatus, LoginFailed, PhotoVersion, ProviderError, RemoteFile, RemotePhoto,
                    StaleLinks, Throttled, short_error)
 
@@ -103,19 +104,19 @@ class PyiCloudProvider:
                 # pyicloud itself then logs in again with that token. Done on an object
                 # that has no password, so this can never start a new code challenge.
                 if self._challenge_pending:
-                    detail = "Code-Eingabe steht aus."
+                    detail = tr("Code-Eingabe steht aus.")
                 elif not api.session.data.get("session_token"):
-                    detail = "Kein gespeichertes Sitzungstoken."
+                    detail = tr("Kein gespeichertes Sitzungstoken.")
                 else:
                     again = self._new_api(None)
                     try:
                         again.authenticate()
                         st, self._api = view(again), again
                         if not usable(st):
-                            detail = "Apple bestätigt das Gerät nicht mehr als vertrauenswürdig."
+                            detail = tr("Apple bestätigt das Gerät nicht mehr als vertrauenswürdig.")
                     except (e.PyiCloudFailedLoginException, e.PyiCloud2FARequiredException,
                             e.PyiCloudAuthRequiredException, e.PyiCloudNoStoredPasswordAvailableException) as exc:
-                        detail = f"Gespeichertes Sitzungstoken abgelehnt ({type(exc).__name__}: {exc})."
+                        detail = tr("Gespeichertes Sitzungstoken abgelehnt ({error}).", error=f"{type(exc).__name__}: {exc}")
         except Exception as exc:  # network errors etc.
             raise self._wrap(exc) from exc
         return AuthStatus(
@@ -266,7 +267,7 @@ class PyiCloudProvider:
                 if now <= have:  # no progress at all: count it, wait, try again
                     stalls += 1
                     if stalls > len(RETRY_WAITS):
-                        raise ProviderError(f"Verbindung mehrfach abgebrochen: {exc}") from exc
+                        raise ProviderError(tr("Verbindung mehrfach abgebrochen: {error}", error=exc)) from exc
                     self._sleep(RETRY_WAITS[stalls - 1])
             except (Throttled, e.PyiCloudAPIResponseException) as exc:
                 code = str(getattr(exc, "code", "") or "")
@@ -274,8 +275,8 @@ class PyiCloudProvider:
                     raise
                 throttles += 1
                 if throttles > len(THROTTLE_WAITS):
-                    raise Throttled("Apple drosselt gerade die Zugriffe. Der Lauf endet hier und wird beim "
-                                    "nächsten Mal fortgesetzt.") from exc
+                    raise Throttled(tr("Apple drosselt gerade die Zugriffe. Der Lauf endet hier und wird beim "
+                                       "nächsten Mal fortgesetzt.")) from exc
                 self._sleep(THROTTLE_WAITS[throttles - 1])
 
     def _stream(self, url: str, dest: Path) -> None:
@@ -295,7 +296,7 @@ class PyiCloudProvider:
             raise
         except Exception as exc:
             if self._gone(exc):
-                raise StaleLinks(f"Download-Adresse nicht mehr gültig (HTTP 410): {photo.filename}") from exc
+                raise StaleLinks(tr("Download-Adresse nicht mehr gültig (HTTP 410): {name}", name=photo.filename)) from exc
             raise self._wrap(exc) from exc
 
     # --- drive ------------------------------------------------------------

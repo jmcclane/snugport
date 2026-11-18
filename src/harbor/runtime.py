@@ -12,6 +12,7 @@ import threading
 from pathlib import Path
 
 from .config import Config, load_config, parse_config
+from .i18n import tr
 from .service import TICK_SECONDS, Service
 
 log = logging.getLogger("harbor.runtime")
@@ -94,7 +95,7 @@ class Runtime:
         with self.lock:
             old = self.service
             if old.busy:
-                raise Busy("Es läuft gerade ein Sync-Job. Bitte nach dessen Ende erneut speichern.")
+                raise Busy(tr("Es läuft gerade ein Sync-Job. Bitte nach dessen Ende erneut speichern."))
             if self.config_path.exists():
                 shutil.copy2(self.config_path, self.config_path.with_name(self.config_path.name + ".bak"))
             tmp = self.config_path.with_name(self.config_path.name + ".tmp")

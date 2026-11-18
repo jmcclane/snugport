@@ -1,13 +1,16 @@
 """The dashboard and the sign-in page are written in German and looked up in ui_en.json for English."""
+import ast
 import html.parser
 import json
 import re
 from pathlib import Path
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
-from harbor.config import parse_config
+from harbor import i18n
+from harbor.config import form_to_text, parse_config, text_to_form
 from harbor.runtime import Runtime
 from harbor.web import create_app
 
@@ -101,3 +104,97 @@ def test_language_is_german_or_english():
     assert parse_config("language: en").language == "en"
     with pytest.raises(ValueError):
         parse_config("language: fr")
+
+
+# --- the service's own texts: tr("…") in the Python code, looked up in messages_en.json ---
+
+
+@pytest.fixture(autouse=True)
+def german_again():
+    yield
+    i18n.set_language("de")
+
+
+def tr_calls() -> list[ast.Call]:
+    calls = []
+    for file in sorted(SRC.rglob("*.py")):
+        calls += [n for n in ast.walk(ast.parse(file.read_text(encoding="utf-8")))
+                  if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "tr"]
+    return calls
+
+
+def messages() -> dict[str, str]:
+    return json.loads((SRC / "messages_en.json").read_text(encoding="utf-8"))
+
+
+def slots(text: str) -> set[str]:
+    return set(re.findall(r"\{(\w+)\}", text))
+
+
+def test_every_message_has_an_english_one():
+    calls = tr_calls()
+    assert len(calls) > 90
+    assert all(isinstance(c.args[0], ast.Constant) for c in calls)  # a text put together at run time cannot be looked up
+    used = {c.args[0].value for c in calls}
+    assert used - set(messages()) == set()
+    assert set(messages()) - used == set()
+
+
+def test_messages_take_the_values_they_are_given():
+    for call in tr_calls():
+        german = call.args[0].value
+        assert slots(german) == {k.arg for k in call.keywords}, german
+        assert slots(messages()[german]) == slots(german), german
+
+
+SMALL = """
+data_dir: {tmp}/data
+language: {language}
+accounts:
+  - {{name: ben, apple_id: demo@example.com, provider: fake}}
+photos:
+  - {{name: fotos, account: ben, target: {tmp}/photos}}
+"""
+
+
+@pytest.mark.parametrize("language, schedule, wrong, missing", [
+    ("de", "alle 6 h", "Benutzername oder Passwort falsch.", "Job 'x' nicht gefunden"),
+    ("en", "every 6 h", "Wrong username or password.", "Job 'x' not found"),
+])
+def test_service_speaks_the_configured_language(tmp_path, monkeypatch, language, schedule, wrong, missing):
+    monkeypatch.delenv("HARBOR_UI_PASSWORD", raising=False)
+    path = tmp_path / "config.yaml"
+    path.write_text(SMALL.format(tmp=tmp_path, language=language))
+    rt = Runtime(path)
+    c = TestClient(create_app(rt, run_scheduler=False))
+    h = {"X-Requested-With": "harbor"}
+    assert c.get("/api/status").json()["jobs"][0]["schedule"] == schedule
+    assert c.post("/api/jobs/x/run", json={}, headers=h).json()["detail"] == missing
+    rt.set_ui_password("correct horse")
+    assert TestClient(c.app).post("/api/login", json={"username": "admin", "password": "no"}, headers=h).json()["detail"] == wrong
+
+
+def test_language_changes_when_the_configuration_is_saved(tmp_path, monkeypatch):
+    monkeypatch.delenv("HARBOR_UI_PASSWORD", raising=False)
+    path = tmp_path / "config.yaml"
+    path.write_text(SMALL.format(tmp=tmp_path, language="de"))
+    rt = Runtime(path)
+    rt.apply_config(SMALL.format(tmp=tmp_path, language="en"))
+    assert rt.service.status()["jobs"][0]["schedule"] == "every 6 h"
+    rt.service.set_paused(True)
+    assert rt.service.state.events(1)[0]["message"] == "Automatic runs paused."
+
+
+def test_example_follows_the_language(tmp_path, monkeypatch):
+    german, english = (yaml.safe_load((SRC / name).read_text(encoding="utf-8"))
+                       for name in ("config.example.yaml", "config.example.en.yaml"))
+    assert parse_config((SRC / "config.example.en.yaml").read_text(encoding="utf-8"), tmp_path).language == "en"
+    shape = lambda v: {k: shape(x) for k, x in v.items()} if isinstance(v, dict) else [shape(x) for x in v] if isinstance(v, list) else None
+    assert shape(english) == shape(german)  # the same options, only the words differ
+    assert "example configuration" in client(tmp_path, monkeypatch, "en").get("/api/config").json()["example"]
+
+
+def test_generated_file_is_headed_in_its_language():
+    form = text_to_form("language: en\nstale_after_hours: 24")
+    assert form_to_text(form).startswith("# iCloud Harbor - configuration (created in the dashboard)\n")
+    assert form_to_text({**form, "language": "de"}).startswith("# iCloud Harbor - Konfiguration (im Dashboard erzeugt)\n")

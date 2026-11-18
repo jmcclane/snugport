@@ -15,6 +15,7 @@ from typing import Callable
 import httpx
 
 from .config import NotifyChannel
+from .i18n import tr
 from .state import State, utcnow
 
 log = logging.getLogger("harbor.notify")
@@ -93,7 +94,7 @@ class Notifier:
                 results.append(Delivery(label, True))
             except Exception as exc:  # one broken channel must not block the others
                 log.warning("notification via %s failed: %s", label, exc)
-                self.state.event("error", "notify", f"Kanal '{label}' fehlgeschlagen: {exc}")
+                self.state.event("error", "notify", tr("Kanal '{label}' fehlgeschlagen: {error}", label=label, error=exc))
                 results.append(Delivery(label, False, str(exc)))
         if key:
             self.state.notif_mark(key, now)

@@ -83,7 +83,7 @@ notifications:
 
 stale_after_hours: 48              # Alarm, wenn ein Job so lange keinen Erfolg hatte
 
-language: de                       # Sprache von Dashboard und Anmeldeseite: de oder en
+language: de                       # Sprache von Dashboard, Meldungen und Benachrichtigungen: de oder en
 
 ui:
   port: 8477

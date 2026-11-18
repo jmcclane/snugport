@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
+from ..i18n import tr
 from ..providers.base import ProviderError, StaleLinks
 
 TRASH = ".harbor-trash"
@@ -64,8 +65,8 @@ def check_delete_brake(job, gone: int, known: int, allow_deletes: bool) -> None:
     too_much = known >= BRAKE_PERCENT_MIN_ITEMS and gone * 100 > job.max_delete_percent * known
     if too_many or too_much:
         raise DeleteBrake(
-            f"{gone} von {known} Dateien fehlen in iCloud. Lauf gestoppt, nichts wurde verändert. "
-            f"Wenn das beabsichtigt ist: Job im Dashboard mit 'Löschungen erlauben' starten."
+            tr("{gone} von {known} Dateien fehlen in iCloud. Lauf gestoppt, nichts wurde verändert. "
+               "Wenn das beabsichtigt ist: Job im Dashboard mit 'Löschungen erlauben' starten.", gone=gone, known=known)
         )
 
 
@@ -200,4 +201,4 @@ class FailureTracker:
         if len(self.stats["errors"]) < MAX_REPORTED_ERRORS:
             self.stats["errors"].append(f"{what}: {exc}")
         if self.streak >= MAX_CONSECUTIVE_FAILURES:
-            raise ProviderError(f"{self.streak} Downloads in Folge fehlgeschlagen, zuletzt {what}: {exc}")
+            raise ProviderError(tr("{count} Downloads in Folge fehlgeschlagen, zuletzt {what}: {error}", count=self.streak, what=what, error=exc))

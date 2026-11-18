@@ -1,0 +1,91 @@
+# iCloud Harbor - example configuration
+# Values of the form ${NAME} are read from environment variables.
+
+accounts:
+  - name: john                     # a short name of your choice
+    apple_id: you@example.com
+    interval_minutes: 360          # schedule for all jobs of this account ...
+    # daily_at: "02:30"            # ... or once a day at this time
+    # What this account reports. Without it: problems and all-clears only
+    #   (auth_required, auth_expiring, auth_restored, auth_error,
+    #    sync_failed, sync_recovered, job_stale, delete_brake).
+    # notify: ["*"]                # everything, sync_started and sync_summary included
+    # notify: [sync_summary, sync_failed, auth_required]
+    # provider: fake               # demo account without Apple (password "demo", code 123456)
+    # password_file: /path/to/file     # optional; otherwise enter the password in the dashboard (kept in memory only)
+  # More accounts are simply more entries; each has its own jobs and target folders.
+
+auth:
+  check_interval_minutes: 60       # how often the session is checked
+  session_lifetime_days: 60        # expected lifetime of a confirmed session
+  warn_days_before_expiry: 7       # early warning
+  reminder_interval_hours: 24      # reminder while a problem persists
+
+photos:
+  - name: photos
+    account: john
+    target: /volume1/icloud-harbor/Photos
+    folder_template: "{year}/{month}"   # also {day} and {album}
+    # interval_minutes: 60         # a schedule for this job alone
+    # daily_at: "04:15"            # ... or its own time of day (not both)
+    # albums: [Holidays]           # empty = whole library
+    # include_videos: true
+    # live_photo_videos: true
+    # live_photo_mov_name: original   # suffix = IMG_1_HEVC.MOV as with icloudpd (to take over an icloudpd folder)
+    # One file is visible per item: the edit, otherwise the original, plus the Live Photo
+    # video under the same name (for edited Live Photos the video of the edit, so that
+    # Synology Photos pairs the two). Can be downloaded in addition, hidden as
+    # IMG_1.HEIC.original (not shown by Synology Photos):
+    # versions: [adjusted, original]               # + originals of edited items
+    # versions: [adjusted, original, alternative]  # + RAW twins
+    # one_visible_file: false      # special case: original and edit side by side as with icloudpd
+    # on_remote_delete: keep       # keep = archive, trash = into .harbor-trash, delete = delete
+    #                              # (not with albums; with recent only on the full reconciliation)
+    # recent: 500                  # only the N most recently added (not together with albums)
+    # full_every_days: 7           # with recent: still go through the whole library every N days
+    # redownload_missing: false    # false = what was deleted on the NAS stays deleted
+    #                              # (even if the photo is edited in iCloud later)
+
+drive:
+  - name: drive
+    account: john
+    target: /volume1/icloud-harbor/Drive
+    remote_path: /                 # subfolder in iCloud Drive
+    ignore: [".DS_Store", "*.tmp"]   # patterns as for rclone --exclude, e.g. "Shared/**"
+    on_remote_delete: trash        # keep = leave in place, trash = into .harbor-trash, delete = delete
+    max_delete_percent: 10         # delete guard
+    max_delete_count: 50
+
+notifications:
+  - type: ntfy
+    topic: my-secret-topic
+    # server: https://ntfy.sh
+    # token: ${NTFY_TOKEN}
+  # - type: telegram
+  #   bot_token: ${TELEGRAM_BOT_TOKEN}
+  #   chat_id: "123456789"
+  # - type: pushover
+  #   app_token: ${PUSHOVER_APP_TOKEN}
+  #   user_key: ${PUSHOVER_USER_KEY}
+  # - type: email
+  #   host: smtp.example.com
+  #   port: 587
+  #   username: nas@example.com
+  #   password: ${SMTP_PASSWORD}
+  #   to: you@example.com
+  # - type: discord
+  #   webhook_url: ${DISCORD_WEBHOOK}
+  # - type: webhook
+  #   url: https://example.com/hook
+  # - type: synology                # DSM notification (native package only)
+  # What is reported is set by each account with "notify". A channel can narrow
+  # that down further:   events: [auth_required, sync_failed]
+
+stale_after_hours: 48              # alert when a job has had no success for this long
+
+language: en                       # language of dashboard, messages and notifications: de or en
+
+ui:
+  port: 8477
+  username: admin
+  # https_only: true               # send the session over HTTPS only (only with an HTTPS reverse proxy)

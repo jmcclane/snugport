@@ -11,6 +11,7 @@ import shutil
 from pathlib import Path, PurePosixPath
 
 from ..config import PhotosJob
+from ..i18n import tr
 from ..providers.base import AuthRequired, Provider, ProviderError, RemotePhoto, StaleLinks, Throttled
 from ..state import State, iso
 from .common import (HIDDEN, MAX_RELISTS, Cancelled, FailureTracker, check_delete_brake, fetch, forget_synology_cache,
@@ -138,10 +139,10 @@ def sync_photos(job: PhotosJob, provider: Provider, state: State, dry_run: bool 
             # Several downloads in a row got "410 Gone": the addresses from this listing have
             # lapsed. A new listing brings new ones, just as a restarted run would get.
             if relist == MAX_RELISTS:
-                raise ProviderError(f"Download-Adressen auch nach {MAX_RELISTS} neuen Listen abgelaufen: {exc}") from exc
+                raise ProviderError(tr("Download-Adressen auch nach {count} neuen Listen abgelaufen: {error}", count=MAX_RELISTS, error=exc)) from exc
             log.warning("job %s: download addresses lapsed (HTTP 410), listing the library again", job.name)
-            state.event("info", f"job:{job.name}", "Download-Adressen abgelaufen (HTTP 410). Die Mediathek wird neu aufgelistet, "
-                                                   "der Lauf geht weiter.")
+            state.event("info", f"job:{job.name}", tr("Download-Adressen abgelaufen (HTTP 410). Die Mediathek wird neu "
+                                                      "aufgelistet, der Lauf geht weiter."))
             again = stats["downloaded"] + stats["updated"] + stats["adopted"]
             stats["seen"] = stats["skipped"] = 0
     stats["skipped"] = max(0, stats["skipped"] - again)

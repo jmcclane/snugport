@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
 
+from ..i18n import tr
 from .base import (AuthRequired, AuthStatus, LoginFailed, PhotoVersion, ProviderError, RemoteFile, RemotePhoto,
                    StaleLinks)
 
@@ -124,7 +125,7 @@ class FakeProvider:
         if self.fail_downloads:
             raise ProviderError("download failed (simulated)")
         if self.listings <= self.stale_until_listing and (self.stale_ids is None or photo.id in self.stale_ids):
-            raise StaleLinks(f"Download-Adresse nicht mehr gültig (HTTP 410): {photo.filename}")
+            raise StaleLinks(tr("Download-Adresse nicht mehr gültig (HTTP 410): {name}", name=photo.filename))
         size = photo.live_video_size if live_video else photo.size
         if version != "original":
             size = photo.extra[version + "_live" if live_video else version].size
