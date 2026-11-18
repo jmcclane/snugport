@@ -2,6 +2,10 @@
 
 [English](README.md) | **Deutsch**
 
+[![Tests](https://github.com/jmcclane/icloud_harbor/actions/workflows/tests.yml/badge.svg)](https://github.com/jmcclane/icloud_harbor/actions/workflows/tests.yml)
+[![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue)](LICENSE)
+![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
+
 iCloud Harbor lädt **iCloud Fotos** und **iCloud Drive** auf ein Synology-NAS. Es läuft als
 natives **DSM‑7.2+-Paket**, ohne Docker. Der Schwerpunkt liegt auf der Apple-Anmeldung: Harbor
 prüft die Sitzung laufend, warnt vor dem Ablauf, meldet sofort, wenn ein neuer Bestätigungscode
@@ -37,7 +41,8 @@ nötig ist, und zeigt alles in einem Dashboard.
 - **Kurze tägliche Läufe:** Ein Foto-Job kann nur die zuletzt hinzugefügten Aufnahmen prüfen
   und trotzdem alle paar Tage die ganze Mediathek abgleichen (`recent`, `full_every_days`).
 - **Mehrere Apple-Konten**, jedes mit eigener Anmeldung, eigenem Zeitplan (Abstand oder
-  Uhrzeit), eigenen Jobs, Zielordnern und eigener Auswahl der Benachrichtigungen.
+  Uhrzeit), eigenen Jobs, Zielordnern und eigener Auswahl der Benachrichtigungen. Ein Job kann
+  einen eigenen Zeitplan haben.
 - **Bestehende Ordner lassen sich übernehmen:** Vorhandene Dateien, etwa aus icloudpd oder
   rclone, werden an Name, Ordner und Größe erkannt und nicht neu geladen.
 - **Sitzungsüberwachung:** stündliche Prüfung ohne Anmeldeversuch, Vorwarnung Tage vor dem
@@ -46,8 +51,10 @@ nötig ist, und zeigt alles in einem Dashboard.
 - **Benachrichtigungen** per E-Mail, DSM, ntfy, Telegram, Pushover, Discord oder Webhook: immer
   bei Problemen, auf Wunsch auch bei jedem Start und bei jedem erfolgreichen Lauf mit Zahlen.
 - **Watchdog:** Meldung, wenn ein Job 48 Stunden lang keinen erfolgreichen Lauf hatte.
-- **Dashboard** (Port 8477): Konten, Sitzungsalter, Jobs mit Live-Fortschritt, Verlauf der
-  letzten 30 Tage mit den Läufen jedes Tages, Ereignisse und Testlauf.
+- **Dashboard** (Port 8477): Konten, Sitzungsalter, Jobs mit Live-Fortschritt, Verlauf über
+  bis zu ein Jahr mit den Läufen jedes Tages, Ereignisse und Testlauf. Automatische Läufe lassen
+  sich anhalten, ein laufender Job abbrechen. Änderungen mit größerer Wirkung werden vor dem
+  Speichern benannt und bestätigt.
 - **Anmeldeseite** mit „Angemeldet bleiben“, Abmelden, Passwortwechsel im Dashboard und einer
   Sperre nach wiederholten Fehlversuchen; auf Wunsch nur über HTTPS.
 - **Deutsch oder Englisch:** Die Sprache von Dashboard, Meldungen und Benachrichtigungen ist
@@ -84,8 +91,8 @@ Die Demo nutzt ein simuliertes iCloud-Konto und braucht keine Apple-ID. Umgebung
 .venv/bin/python -m harbor -c demo/config.yaml serve
 ```
 
-`http://localhost:8477` öffnen. Das Demo-Passwort ist `demo`, der Bestätigungscode `123456`.
-„Ablauf simulieren“ zeigt die Sitzungsüberwachung in Aktion.
+`http://localhost:8477` öffnen. Das Passwort des Demo-Kontos ist `demo`, der Bestätigungscode
+`123456`. „Ablauf simulieren“ zeigt die Sitzungsüberwachung in Aktion.
 
 ## Entwicklung
 
@@ -114,12 +121,15 @@ Der VM-Test braucht `qemu` und installiert das Paket in einer Wegwerf-VM (Debian
 | Ebene | Wie | Was abgedeckt ist |
 |---|---|---|
 | Sync- und Anmeldelogik | `tests/test_auth.py`, `tests/test_sync.py` mit simuliertem iCloud | Zustände, Erinnerungen, Vorwarnung, Papierkorb, Löschbremse, Pfadschutz, Zeitplanung |
-| Dashboard und API | `tests/test_web.py` | Passwortschutz, CSRF-Schutz, Konfigurationseditor, Fehlerfälle |
+| Dashboard und API | `tests/test_web.py` | Anmeldung, Sitzungen, Sperre nach Fehlversuchen, CSRF-Schutz, Konfigurationseditor, Fehlerfälle |
 | Sprachen | `tests/test_i18n.py` | Jeder Text von Dashboard, Anmeldeseite und Dienst hat eine englische Entsprechung |
 | pyicloud-Anbindung | `tests/test_pyicloud_adapter.py` gegen die echten Klassen der Bibliothek, ohne Netz | Aufrufe und Signaturen passen zur festgelegten pyicloud-Version |
 | Paketinhalt | `tests/test_spk.py` | Aufbau, INFO-Felder, CPU-Typ jeder Binärdatei, glibc-Bedarf |
 | Paketskripte | `tests/test_scripts.py` in sh, bash und dash | Installation, Start/Stop/Status, Portkonflikt, verwaiste PID, Upgrade |
 | Laufzeit unter Linux | `packaging/vm/` in qemu, x86_64 und aarch64 | Installation als unprivilegierter Nutzer, Selbsttest, Sync, Benachrichtigung, Absturz, Neustart, Upgrade |
+
+Die Tests laufen bei jedem Push auf GitHub Actions: mit Python 3.12 und genau den gebündelten
+Versionen, einschließlich Paketbau, sowie mit Python 3.14 und aktuellen Versionen.
 
 Nicht durch automatisierte Tests abgedeckt: die Installation über das DSM-Paket-Zentrum und
 alles, was ein echtes Apple-Konto braucht.
