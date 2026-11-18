@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iCloud Harbor – Anmelden</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f6feb'/%3E%3Cpath d='M16 6a3 3 0 0 1 1.2 5.75V14h3.3v2.4h-3.3v7.4a6.6 6.6 0 0 0 5.1-4.7l-1.9.5 2.9-4.6 2.5 4.8-1.6-.4A9.2 9.2 0 0 1 16 26.6a9.2 9.2 0 0 1-8.2-7.2l-1.6.4 2.5-4.8 2.9 4.6-1.9-.5a6.6 6.6 0 0 0 5.1 4.7v-7.4h-3.3V14h3.3v-2.25A3 3 0 0 1 16 6zm0 1.9a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root { color-scheme: light dark; --bg: #f2f2f7; --card: #fff; --text: #000; --muted: #6e6e73; --fill: rgba(120, 120, 128, .12);
+  --accent: #007aff; --on-accent: #fff; --bad: #d70015; }
+@media (prefers-color-scheme: dark) { :root { --bg: #000; --card: #1c1c1e; --text: #fff; --muted: #98989d;
+  --fill: rgba(120, 120, 128, .24); --accent: #0a84ff; --bad: #ff453a; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg); color: var(--text);
+  -webkit-font-smoothing: antialiased; font: 15px/1.47 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+form { width: min(360px, 100%); background: var(--card); border-radius: 18px; padding: 32px 28px 28px; display: grid; gap: 12px; }
+h1 { font-size: 24px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; margin: 0; text-align: center; }
+p { margin: 0 0 8px; color: var(--muted); text-align: center; font-size: 14px; }
+input[type=text], input[type=password] { font: inherit; color: var(--text); background: var(--fill); border: 0; border-radius: 10px;
+  padding: 10px 12px; width: 100%; min-height: 44px; }
+label.keep { display: flex; align-items: center; gap: 10px; font-size: 14px; min-height: 44px; cursor: pointer; }
+label.keep input { width: 18px; height: 18px; accent-color: var(--accent); }
+button { font: inherit; font-weight: 600; min-height: 44px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent);
+  cursor: pointer; transition: opacity .15s; }
+button:disabled { opacity: .45; cursor: default; }
+input:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; }
+#err { color: var(--bad); font-size: 13px; text-align: center; min-height: 1.5em; }
+</style>
+</head>
+<body>
+<form id="f">
+  <h1>iCloud Harbor</h1>
+  <p>Anmelden, um das Dashboard zu öffnen.</p>
+  <input type="text" id="user" placeholder="Benutzername" aria-label="Benutzername" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+  <input type="password" id="pass" placeholder="Passwort" aria-label="Passwort" autocomplete="current-password" required>
+  <label class="keep"><input type="checkbox" id="keep">Angemeldet bleiben</label>
+  <button id="go">Anmelden</button>
+  <div id="err" role="alert"></div>
+</form>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+$("user").focus();
+$("f").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  $("go").disabled = true; $("err").textContent = "";
+  try {
+    const res = await fetch("/api/login", { method: "POST", headers: {"Content-Type": "application/json", "X-Requested-With": "harbor"},
+      body: JSON.stringify({ username: $("user").value, password: $("pass").value, remember: $("keep").checked }) });
+    if (res.ok) { location.href = "/"; return; }
+    const data = await res.json().catch(() => ({}));
+    $("err").textContent = typeof data.detail === "string" ? data.detail : `Fehler ${res.status}`;
+    $("pass").value = ""; $("pass").focus();
+  } catch (e) { $("err").textContent = "Keine Verbindung zum Dienst."; }
+  $("go").disabled = false;
+});
+</script>
+</body>
+</html>

@@ -48,6 +48,8 @@ nötig ist, und zeigt alles in einem Dashboard.
 - **Watchdog:** Meldung, wenn ein Job 48 Stunden lang keinen erfolgreichen Lauf hatte.
 - **Dashboard** (Port 8477): Konten, Sitzungsalter, Jobs mit Live-Fortschritt, Verlauf der
   letzten 30 Tage mit den Läufen jedes Tages, Ereignisse und Testlauf.
+- **Anmeldeseite** mit „Angemeldet bleiben“, Abmelden, Passwortwechsel im Dashboard und einer
+  Sperre nach wiederholten Fehlversuchen; auf Wunsch nur über HTTPS.
 - **Konfiguration per Formular** (ein Tab pro Konto) oder als YAML in der erweiterten Ansicht.
   Beide zeigen dieselbe Konfiguration.
 

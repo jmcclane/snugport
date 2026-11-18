@@ -105,9 +105,12 @@ erst abschalten, wenn Harbor einige Tage fehlerfrei lief.
 
 ## Betrieb
 
-- **HTTPS:** Das Dashboard spricht HTTP. Für Zugriff außerhalb des LAN einen Reverse-Proxy
-  einrichten (*Systemsteuerung › Anmeldeportal › Erweitert › Reverse Proxy*, Ziel
-  `http://localhost:8477`) und Port 8477 nicht ins Internet freigeben.
+- **HTTPS:** Das Dashboard spricht HTTP; für verschlüsselten Zugriff siehe
+  [Dashboard über HTTPS](#dashboard-über-https). Port 8477 nicht ins Internet freigeben.
+- **Anmeldung:** Ohne Haken bei „Angemeldet bleiben“ endet die Sitzung nach 12 Stunden oder
+  mit dem Schließen des Browsers, mit Haken 30 Tage nach der letzten Nutzung. Nach fünf
+  falschen Versuchen ist die Anmeldung gesperrt, zuerst eine Minute, bei weiteren Fehlversuchen
+  bis zu 15 Minuten; eingerichtete Kanäle melden das.
 - **Firewall:** Ist die DSM-Firewall aktiv, die Anwendung „iCloud Harbor“ erlauben.
 - **Port:** 8477 ist im Paket fest verdrahtet (Symbol, Firewall-Regel). `ui.port` in der
   Konfiguration daher nicht ändern.
@@ -115,11 +118,31 @@ erst abschalten, wenn Harbor einige Tage fehlerfrei lief.
   (Läufe, Ereignisse, Dateiliste), `sessions/` (Apple-Sitzung), `harbor.log`.
 - **Aktualisieren:** neues `.spk` manuell installieren; Einstellungen, Sitzung und
   Dashboard-Passwort bleiben.
-- **Dashboard-Passwort ändern** (SSH):
+- **Dashboard-Passwort ändern:** im Dashboard unter *Konfiguration › Kanäle und Überwachung ›
+  Zugang zum Dashboard*. Danach sind alle anderen Geräte abgemeldet. Ist das Passwort
+  vergessen, per SSH (das hebt auch eine Sperre auf):
 
   ```bash
   sudo -u icloudharbor /var/packages/icloudharbor/target/bin/harbor set-ui-password
   ```
+
+## Dashboard über HTTPS
+
+Der Reverse Proxy von DSM nimmt die Verbindung verschlüsselt an und reicht sie im NAS an
+Harbor weiter.
+
+1. *Systemsteuerung › Anmeldeportal › Erweitert › Reverse Proxy › Erstellen*.
+2. **Quelle:** Protokoll `HTTPS`, Hostname z. B. `harbor.<dein-name>.synology.me` oder leer,
+   ein freier Port (z. B. `8478`). **Ziel:** Protokoll `HTTP`, Hostname `localhost`, Port `8477`.
+3. Unter *Sicherheit › Zertifikat › Einstellungen* dem neuen Eintrag ein gültiges Zertifikat
+   zuweisen.
+4. `https://<hostname>:<port>` öffnen und anmelden. Erst wenn das funktioniert:
+5. Im Dashboard unter *Zugang zum Dashboard* **nur über HTTPS** einschalten und speichern.
+   Der Browser sendet die Sitzung dann nie mehr unverschlüsselt; über `http://<nas-ip>:8477`
+   ist keine Anmeldung mehr möglich.
+
+Zurücknehmen, falls man sich ausgesperrt hat: in `/var/packages/icloudharbor/var/config.yaml`
+unter `ui:` die Zeile `https_only: true` entfernen und das Paket neu starten.
 
 ## Fehlersuche
 

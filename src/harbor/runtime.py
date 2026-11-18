@@ -63,6 +63,14 @@ class Runtime:
         self.password_file.parent.mkdir(parents=True, exist_ok=True)
         self.password_file.write_text(hash_password(password) + "\n")
         self.password_file.chmod(0o600)
+        # A new password ends every session and lifts a lock from wrong attempts.
+        self.service.state.clear_sessions()
+        self.service.state.set_setting("ui_login_fails", "0")
+        self.service.state.set_setting("ui_login_locked_until", "")
+
+    def ui_password_fixed(self) -> bool:
+        """Set from outside (environment): the dashboard cannot change it."""
+        return bool(self.service.cfg.ui.resolve_password())
 
     def ui_password_set(self) -> bool:
         return bool(self.service.cfg.ui.resolve_password()) or self.password_file.is_file()

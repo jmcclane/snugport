@@ -34,6 +34,7 @@ SEVERITY = {
     "sync_started": ("info", 2, -1),
     "job_stale": ("warning", 4, 0),
     "delete_brake": ("warning", 4, 0),
+    "ui_lockout": ("warning", 4, 0),
     "test": ("info", 3, 0),
 }
 

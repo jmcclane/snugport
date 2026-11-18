@@ -67,9 +67,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         if args.cmd == "set-ui-password":
-            pw = sys.stdin.readline().rstrip("\n") if not sys.stdin.isatty() else getpass.getpass("Neues Passwort: ")
+            typed = sys.stdin.isatty()
+            pw = getpass.getpass("Neues Passwort: ") if typed else sys.stdin.readline().rstrip("\n")
             if len(pw) < 8:
                 print("Fehler: Das Passwort braucht mindestens 8 Zeichen.", file=sys.stderr)
+                return 1
+            if typed and getpass.getpass("Neues Passwort wiederholen: ") != pw:
+                print("Fehler: Die beiden Eingaben stimmen nicht überein. Das Passwort wurde nicht geändert.", file=sys.stderr)
                 return 1
             rt.set_ui_password(pw)
             return 0

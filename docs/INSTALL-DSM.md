@@ -110,9 +110,12 @@ only after Harbor has run without errors for a few days.
 
 ## Operation
 
-- **HTTPS:** the dashboard speaks HTTP. For access from outside the LAN, set up a reverse proxy
-  (*Control Panel › Login Portal › Advanced › Reverse Proxy*, destination
-  `http://localhost:8477`) and do not expose port 8477 to the internet.
+- **HTTPS:** the dashboard speaks HTTP; for encrypted access see
+  [Dashboard over HTTPS](#dashboard-over-https). Do not expose port 8477 to the internet.
+- **Signing in:** without "stay signed in" a session ends after 12 hours or when the browser
+  is closed, with it 30 days after the last use. After five wrong attempts the sign-in is
+  locked, for one minute at first and up to 15 minutes on further wrong attempts; configured
+  channels report it.
 - **Firewall:** if the DSM firewall is active, allow the application "iCloud Harbor".
 - **Port:** 8477 is fixed in the package (icon, firewall rule). Do not change `ui.port` in the
   configuration.
@@ -120,11 +123,30 @@ only after Harbor has run without errors for a few days.
   events, file list), `sessions/` (Apple session) and `harbor.log`.
 - **Updating:** install the new `.spk` manually. Settings, session and dashboard password are
   kept.
-- **Changing the dashboard password** (SSH):
+- **Changing the dashboard password:** in the dashboard under *Configuration › channels and
+  monitoring › access to the dashboard*. All other devices are signed out afterwards. If the
+  password is forgotten, via SSH (this also lifts a lock):
 
   ```bash
   sudo -u icloudharbor /var/packages/icloudharbor/target/bin/harbor set-ui-password
   ```
+
+## Dashboard over HTTPS
+
+DSM's reverse proxy accepts the encrypted connection and passes it on to Harbor inside the NAS.
+
+1. *Control Panel › Login Portal › Advanced › Reverse Proxy › Create*.
+2. **Source:** protocol `HTTPS`, a hostname such as `harbor.<your-name>.synology.me` or empty,
+   a free port (for example `8478`). **Destination:** protocol `HTTP`, hostname `localhost`,
+   port `8477`.
+3. Under *Security › Certificate › Settings*, assign a valid certificate to the new entry.
+4. Open `https://<hostname>:<port>` and sign in. Only once that works:
+5. In the dashboard, under *access to the dashboard*, turn on **HTTPS only** and save. The
+   browser then never sends the session unencrypted; signing in via `http://<nas-ip>:8477`
+   is no longer possible.
+
+To undo it after locking yourself out: remove the line `https_only: true` under `ui:` in
+`/var/packages/icloudharbor/var/config.yaml` and restart the package.
 
 ## Troubleshooting
 

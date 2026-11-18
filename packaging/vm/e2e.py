@@ -5,7 +5,6 @@ library plus the bundled packages - so it also proves those import and work.
 Usage: e2e.py <phase> <dashboard password> <share folder>
 """
 
-import base64
 import json
 import os
 import pwd
@@ -19,13 +18,26 @@ from pathlib import Path
 
 PHASE, PASSWORD, SHARE = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 BASE = "http://127.0.0.1:8477"
-AUTH = "Basic " + base64.b64encode(f"admin:{PASSWORD}".encode()).decode()
+SESSION = None  # the session cookie, once signed in
 HOOK_PORT = 18999
 hooks: list[dict] = []
 
 
-def call(path, body=None, auth=AUTH):
-    headers = {"Authorization": auth} if auth else {}
+def sign_in(password=PASSWORD):
+    """Sign in to the dashboard. Returns the HTTP status; keeps the session cookie on success."""
+    global SESSION
+    req = urllib.request.Request(BASE + "/api/login", json.dumps({"username": "admin", "password": password}).encode(),
+                                 {"Content-Type": "application/json", "X-Requested-With": "harbor"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            SESSION = r.headers["Set-Cookie"].split(";")[0]
+            return r.status
+    except urllib.error.HTTPError as exc:
+        return exc.code
+
+
+def call(path, body=None, auth=True):
+    headers = {"Cookie": SESSION} if auth and SESSION else {}
     data = None
     if body is not None:
         data = json.dumps(body).encode()
@@ -70,8 +82,10 @@ class Hook(BaseHTTPRequestHandler):
 
 def phase1():
     wait("service to answer", lambda: _up(), 60)
-    assert call("/", auth=None)[0] == 401, "dashboard must require the password"
-    assert call("/api/status", auth="Basic " + base64.b64encode(b"admin:falsch").decode())[0] == 401
+    assert call("/api/status", auth=None)[0] == 401, "dashboard must require the password"
+    assert "Anmelden" in call("/", auth=None)[1], "without a session the sign-in page is shown"
+    assert sign_in("falsch") == 401
+    assert sign_in() == 200
     s = status()
     assert s["accounts"] == [] and s["ui_protected"] is True
     assert "<title>iCloud Harbor</title>" in call("/")[1]
@@ -133,7 +147,8 @@ def tls():
 
 def phase2():
     wait("service to answer", lambda: _up(), 60)
-    assert call("/", auth=None)[0] == 401
+    assert call("/api/status", auth=None)[0] == 401
+    assert sign_in() == 200
     s = status()
     assert [a["name"] for a in s["accounts"]] == ["demo"]
     assert job("fotos")["totals"]["count"] == 28 and job("drive")["totals"]["count"] == 4

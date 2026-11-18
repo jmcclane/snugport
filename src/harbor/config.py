@@ -175,8 +175,11 @@ class NotifyChannel(BaseModel):
 class UiCfg(BaseModel):
     host: str = "0.0.0.0"
     port: int = 8477
-    username: str = "admin"
+    username: str = Field("admin", min_length=1)
     password_env: str = "HARBOR_UI_PASSWORD"
+    # Send the session cookie over HTTPS only. For a dashboard that is reached through an
+    # HTTPS reverse proxy; with plain http://host:port a sign-in is then no longer possible.
+    https_only: bool = False
 
     def resolve_password(self) -> str | None:
         return os.environ.get(self.password_env) or None

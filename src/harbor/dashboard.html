@@ -214,6 +214,8 @@ dialog p { margin: 0; font-size: 14px; color: var(--muted); text-align: center; 
 dialog ul { margin: 12px 0 0; padding: 12px 14px 12px 30px; border-radius: 12px; background: var(--fill); font-size: 14px; }
 dialog li + li { margin-top: 6px; }
 dialog form { display: flex; gap: 10px; margin-top: 20px; }
+.pwf { display: grid; gap: 10px; margin-top: 16px; } .pwf input { width: 100%; }
+#pw-err { text-align: center; min-height: 1.4em; }
 dialog form .b { flex: 1; min-height: 40px; }
 .b.danger { background: var(--bad); color: #fff; font-weight: 600; }
 .b.danger:hover { background: color-mix(in srgb, var(--bad) 88%, #000); }
@@ -237,6 +239,7 @@ dialog form .b { flex: 1; min-height: 40px; }
     <button data-tab="config">Konfiguration</button>
     <button data-tab="log">Protokoll</button>
   </nav>
+  <button class="b hidden" id="logout" data-act="logout">Abmelden</button>
 </header>
 <main>
   <section id="tab-overview">
@@ -287,6 +290,13 @@ dialog form .b { flex: 1; min-height: 40px; }
 <div id="toast"></div>
 <dialog id="ask" aria-labelledby="ask-title"><h3 id="ask-title"></h3><p id="ask-text"></p><ul id="ask-list"></ul>
   <form method="dialog"><button class="b" value="no">Abbrechen</button><button class="b primary" id="ask-ok" value="yes"></button></form></dialog>
+<dialog id="pw" aria-labelledby="pw-title"><h3 id="pw-title">Passwort ändern</h3>
+  <p>Danach sind alle anderen Geräte abgemeldet.</p>
+  <div class="pwf"><input type="password" id="pw-old" placeholder="Bisheriges Passwort" autocomplete="current-password">
+    <input type="password" id="pw-new" placeholder="Neues Passwort (mindestens 8 Zeichen)" autocomplete="new-password">
+    <input type="password" id="pw-again" placeholder="Neues Passwort wiederholen" autocomplete="new-password"></div>
+  <div class="detail" id="pw-err"></div>
+  <form method="dialog"><button class="b" value="no">Abbrechen</button><button class="b primary" id="pw-ok" value="yes" disabled>Ändern</button></form></dialog>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -325,6 +335,23 @@ function ask({ title, text = "", list = [], ok = "OK", danger = false }) {
   return new Promise(done => { d.returnValue = "no"; d.onclose = () => done(d.returnValue === "yes");
     d.showModal(); d.querySelector('[value="no"]').focus(); });
 }
+let UI = { protected: false, fixed: false, user: "" };
+// Change (or first set) the dashboard password. Resolves true once it is changed.
+function changePassword() {
+  const d = $("pw"), f = ["pw-old", "pw-new", "pw-again"].map($), ok = $("pw-ok"), err = $("pw-err");
+  f.forEach(i => i.value = ""); f[0].hidden = !UI.protected; err.textContent = "";
+  $("pw-title").textContent = UI.protected ? "Passwort ändern" : "Passwort festlegen";
+  d.querySelector("p").textContent = UI.protected ? "Danach sind alle anderen Geräte abgemeldet." : "Danach ist das Dashboard nur noch mit Anmeldung erreichbar.";
+  const check = () => { const bad = f[1].value.length < 8 ? "" : f[2].value && f[1].value !== f[2].value ? "Die beiden neuen Passwörter stimmen nicht überein." : "";
+    err.textContent = bad; ok.disabled = (UI.protected && !f[0].value) || f[1].value.length < 8 || f[1].value !== f[2].value; };
+  f.forEach(i => i.oninput = check); check();
+  return new Promise(done => {
+    d.onclose = () => done(false);
+    ok.onclick = async ev => { ev.preventDefault(); ok.disabled = true;
+      try { await api("/api/password", { old: f[0].value, new: f[1].value }); d.onclose = null; d.close(); done(true); }
+      catch (e) { err.textContent = e.message; check(); } };
+    d.showModal(); (UI.protected ? f[0] : f[1]).focus(); });
+}
 let toastTimer;
 function toast(msg, bad) { const t = $("toast"); t.textContent = msg; t.className = bad ? "bad" : "";
   t.style.display = "block"; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = "none", bad ? 8000 : 3500); }
@@ -334,6 +361,7 @@ async function api(path, body) {
     headers: {"Content-Type": "application/json", "X-Requested-With": "harbor"} };
   const res = await fetch(path, opt);
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== "/api/login") { location.href = "/login"; await new Promise(() => {}); }  // session ended
   if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : `Fehler ${res.status}`);
   return data;
 }
@@ -429,6 +457,8 @@ function render(s) {
   let banner = s.healthy ? `<div class="banner ok">Alles in Ordnung</div>` :
     `<div class="banner bad">Handlungsbedarf: ${esc(s.problems.join(", "))}</div>`;
   if (s.config_error) banner += `<div class="banner bad">Die Konfigurationsdatei ist ungültig, der Dienst läuft ohne Jobs. Bitte unter „Konfiguration“ korrigieren: ${esc(s.config_error)}</div>`;
+  UI = { protected: s.ui_protected, fixed: s.ui_password_fixed, user: s.ui_user };
+  $("logout").classList.toggle("hidden", !s.ui_protected);
   if (!s.ui_protected) banner += `<div class="banner warn">Das Dashboard ist nicht passwortgeschützt.</div>`;
   patch($("banner"), banner);
   patch($("accounts"), s.accounts.length ? s.accounts.map(accountCard).join("") :
@@ -687,7 +717,13 @@ function globalTab() {
       fNum("auth.session_lifetime_days", "Erwartete Sitzungsdauer in Tagen", { min: 1, h: "Schätzwert, bis Harbor die echte Dauer gemessen hat" }) +
       fNum("auth.warn_days_before_expiry", "Vorwarnung: Tage vor dem Ablauf") +
       fNum("auth.reminder_interval_hours", "Erinnerung alle … Stunden", { min: 1 }) +
-      fNum("stale_after_hours", "Alarm, wenn ein Job so viele Stunden keinen Erfolg hatte", { min: 1 })));
+      fNum("stale_after_hours", "Alarm, wenn ein Job so viele Stunden keinen Erfolg hatte", { min: 1 }))) +
+    section("Zugang zum Dashboard", UI.protected ? `Anmeldung als „${UI.user}“.` : "Das Dashboard ist nicht passwortgeschützt.", card(
+      fText("ui.username", "Benutzername") +
+      fCheck("ui.https_only", "nur über HTTPS") +
+      hint("Nur einschalten, wenn das Dashboard über einen HTTPS-Reverse-Proxy erreichbar ist. Über http://…:8477 ist dann keine Anmeldung mehr möglich.") +
+      `<div class="fld wide">` + (UI.fixed ? `<span class="fh">Das Passwort ist über eine Umgebungsvariable festgelegt und lässt sich hier nicht ändern.</span>`
+        : `<div><button class="b" data-act="pw-change">${UI.protected ? "Passwort ändern …" : "Passwort festlegen …"}</button></div>`) + `</div>`));
 }
 
 function drawForm() {
@@ -809,6 +845,8 @@ function farReaching(old, neu) {
   }
   const lost = old.notifications.length - neu.notifications.length;
   if (lost > 0) out.push(lost === 1 ? "Ein Benachrichtigungskanal wird entfernt." : `${lost} Benachrichtigungskanäle werden entfernt.`);
+  if (old.ui && neu.ui && neu.ui.username !== old.ui.username) out.push(`Die Anmeldung am Dashboard erfolgt künftig als „${neu.ui.username}“ statt „${old.ui.username}“. Das Passwort bleibt dasselbe.`);
+  if (neu.ui && neu.ui.https_only && !(old.ui && old.ui.https_only)) out.push("Die Anmeldung ist nur noch über HTTPS möglich. Über http://…:8477 kommt man dann nicht mehr hinein – vorher prüfen, dass der Reverse Proxy funktioniert.");
   return out;
 }
 
@@ -849,6 +887,8 @@ const ACTIONS = {
       toast("Konfiguration gespeichert und aktiv."); }
     catch (e) { cfgError(e.message); throw e; } },
   async "cfg-reload"() { await loadConfig(); },
+  async "pw-change"() { if (await changePassword()) toast(UI.protected ? "Passwort geändert. Alle anderen Geräte sind abgemeldet." : "Passwort festgelegt."); },
+  async logout() { await api("/api/logout", {}); location.href = "/login"; },
 };
 
 document.addEventListener("click", async ev => {

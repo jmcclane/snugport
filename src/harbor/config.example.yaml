@@ -86,3 +86,4 @@ stale_after_hours: 48              # Alarm, wenn ein Job so lange keinen Erfolg 
 ui:
   port: 8477
   username: admin
+  # https_only: true               # Sitzung nur ueber HTTPS senden (nur mit HTTPS-Reverse-Proxy)

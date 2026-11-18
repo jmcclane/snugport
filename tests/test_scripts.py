@@ -167,7 +167,7 @@ def test_service_lifecycle(pkg, shell):
     pid = (pkg.var / "harbor.pid").read_text().strip()
     assert pkg.http("/healthz") == 200  # "start" only returns once the port really answers
     assert pkg.http("/healthz") == 200
-    assert pkg.http("/") == 401  # dashboard is password protected after install
+    assert pkg.http("/api/status") == 401  # dashboard is password protected after install
     assert pkg.sss("start") == 0  # idempotent
     assert (pkg.var / "harbor.pid").read_text().strip() == pid
     assert pkg.script("start-stop-status", "log").stdout.strip() == str(pkg.var / "harbor.log")

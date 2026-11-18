@@ -47,6 +47,8 @@ needed, and shows everything in a dashboard.
 - **Watchdog:** an alert when a job has had no successful run for 48 hours.
 - **Dashboard** (port 8477): accounts, session age, jobs with live progress, a 30-day history
   with each day's runs, events and a dry run.
+- **Sign-in page** with "stay signed in", sign-out, password change in the dashboard and a lock
+  after repeated wrong attempts; HTTPS only if wanted.
 - **Configuration by form** (one tab per account) or as YAML in the advanced view. Both show
   the same configuration.
 

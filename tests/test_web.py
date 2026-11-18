@@ -107,19 +107,145 @@ def test_password_hash_roundtrip():
 def test_ui_password_protects_everything_but_healthz(client, rt):
     rt.set_ui_password("geheim-123")
     assert oct(rt.password_file.stat().st_mode & 0o777) == "0o600"
-    assert client.get("/").status_code == 401
+    # the dashboard leads to the sign-in page, the API answers 401
+    r = client.get("/", follow_redirects=False)
+    assert (r.status_code, r.headers["location"]) == (303, "/login")
+    assert "Anmelden" in client.get("/login").text
     assert client.get("/api/status").status_code == 401
     assert client.post("/api/accounts/ben/check", json={}, headers=H).status_code == 401
-    assert client.get("/api/status", auth=("admin", "falsch")).status_code == 401
-    assert client.get("/api/status", auth=("root", "geheim-123")).status_code == 401
-    assert client.get("/api/status", auth=("admin", "geheim-123")).json()["ui_protected"] is True
+    assert client.get("/api/status", auth=("admin", "geheim-123")).status_code == 401  # no Basic auth any more
+    assert _sign_in(client, password="falsch").status_code == 401
+    assert _sign_in(client, username="root").status_code == 401
+    assert client.post("/api/login", json={"username": "admin", "password": "geheim-123"}).status_code == 403  # CSRF header
+    assert _sign_in(client).status_code == 200
+    assert client.get("/api/status").json()["ui_protected"] is True
+    assert "<title>iCloud Harbor</title>" in client.get("/").text
+    assert client.get("/login", follow_redirects=False).status_code == 303  # signed in: straight to the dashboard
     assert client.get("/healthz").status_code == 200
 
 
 def test_env_password_takes_precedence(client, monkeypatch):
     monkeypatch.setenv("HARBOR_UI_PASSWORD", "aus-der-umgebung")
     assert client.get("/api/status").status_code == 401
-    assert client.get("/api/status", auth=("admin", "aus-der-umgebung")).status_code == 200
+    assert _sign_in(client, password="aus-der-umgebung").status_code == 200
+    s = client.get("/api/status").json()
+    assert s["ui_password_fixed"] is True
+    # ... and cannot be changed in the dashboard then
+    r = client.post("/api/password", json={"old": "aus-der-umgebung", "new": "ganz-neu-123"}, headers=H)
+    assert r.status_code == 400 and "HARBOR_UI_PASSWORD" in r.json()["detail"]
+
+
+def _sign_in(client, username="admin", password="geheim-123", remember=False):
+    return client.post("/api/login", json={"username": username, "password": password, "remember": remember}, headers=H)
+
+
+def _cookie(response):
+    return response.headers["set-cookie"].lower()
+
+
+def test_session_cookie_is_protected_and_ends_on_sign_out(client, rt):
+    rt.set_ui_password("geheim-123")
+    r = _sign_in(client)
+    assert "httponly" in _cookie(r) and "samesite=strict" in _cookie(r)
+    assert "max-age" not in _cookie(r) and "secure" not in _cookie(r)  # ends with the browser; plain http allowed
+    assert "geheim" not in str(rt.service.state._all("SELECT * FROM sessions"))
+    token = client.cookies["harbor_session"]
+    assert token not in str(rt.service.state._all("SELECT * FROM sessions"))  # only its hash is kept
+    assert client.post("/api/logout", json={}, headers=H).status_code == 200
+    assert client.get("/api/status").status_code == 401
+    client.cookies.set("harbor_session", token)  # a copied cookie is worthless after sign-out
+    assert client.get("/api/status").status_code == 401
+
+
+def test_a_session_lasts_twelve_hours_or_thirty_days_from_the_last_use(client, rt):
+    from datetime import datetime, timedelta, timezone
+
+    now = [datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc)]
+    rt.service.clock = lambda: now[0]
+    rt.set_ui_password("geheim-123")
+    _sign_in(client)
+    now[0] += timedelta(hours=11, minutes=59)
+    assert client.get("/api/status").status_code == 200
+    now[0] += timedelta(minutes=2)
+    assert client.get("/api/status").status_code == 401
+    # "stay signed in": 30 days, counted from the last use
+    r = _sign_in(client, remember=True)
+    assert "max-age=2592000" in _cookie(r)
+    now[0] += timedelta(days=29)
+    assert client.get("/api/status").status_code == 200
+    now[0] += timedelta(days=29)
+    assert client.get("/api/status").status_code == 200
+    now[0] += timedelta(days=31)
+    assert client.get("/api/status").status_code == 401
+
+
+def test_sessions_survive_a_restart(client, rt, tmp_path):
+    rt.set_ui_password("geheim-123")
+    _sign_in(client)
+    again = TestClient(create_app(Runtime(rt.config_path), run_scheduler=False))
+    again.cookies.set("harbor_session", client.cookies["harbor_session"])
+    assert again.get("/api/status").status_code == 200
+
+
+def test_wrong_passwords_lock_the_sign_in_and_send_one_message(client, rt):
+    from datetime import datetime, timedelta, timezone
+
+    now = [datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc)]
+    rt.service.clock = rt.service.notifier.clock = lambda: now[0]
+    sent = []
+    rt.service.notifier.send = lambda event, title, body, **kw: sent.append((event, body))
+    rt.set_ui_password("geheim-123")
+    for _ in range(4):
+        assert _sign_in(client, password="falsch").status_code == 401
+    assert _sign_in(client).status_code == 200  # four wrong ones are forgiven
+    for _ in range(4):
+        _sign_in(client, password="falsch")
+    assert not sent
+    r = _sign_in(client, password="falsch")
+    assert r.status_code == 401 and "1 min gesperrt" in r.json()["detail"]
+    assert [e for e, _ in sent] == ["ui_lockout"]
+    # locked: even the right password is refused, and nothing is counted
+    assert _sign_in(client).status_code == 429
+    now[0] += timedelta(seconds=61)
+    assert "2 min gesperrt" in _sign_in(client, password="falsch").json()["detail"]  # the lock doubles ...
+    for _ in range(6):
+        now[0] += timedelta(minutes=16)
+        r = _sign_in(client, password="falsch")
+    assert "15 min gesperrt" in r.json()["detail"]  # ... up to 15 minutes
+    now[0] += timedelta(minutes=16)
+    assert _sign_in(client).status_code == 200
+    assert _sign_in(client, password="falsch").status_code == 401 and "gesperrt" not in _sign_in(client, password="falsch").json()["detail"]
+
+
+def test_changing_the_password_ends_all_other_sessions(client, rt):
+    rt.set_ui_password("geheim-123")
+    other = TestClient(create_app(rt, run_scheduler=False))
+    _sign_in(client), _sign_in(other)
+    change = lambda **body: client.post("/api/password", json=body, headers=H)
+    assert "bisherige" in change(old="falsch", new="ganz-neu-123").json()["detail"]
+    assert "mindestens 8" in change(old="geheim-123", new="kurz").json()["detail"]
+    assert other.get("/api/status").status_code == 200
+    assert change(old="geheim-123", new="ganz-neu-123").status_code == 200
+    assert client.get("/api/status").status_code == 200  # this browser stays signed in
+    assert other.get("/api/status").status_code == 401
+    assert _sign_in(other).status_code == 401 and _sign_in(other, password="ganz-neu-123").status_code == 200
+
+
+def test_a_first_password_can_be_set_in_the_dashboard(client, rt):
+    assert client.get("/api/status").json()["ui_protected"] is False
+    assert client.post("/api/password", json={"new": "erstes-passwort"}, headers=H).status_code == 200
+    assert client.get("/api/status").json()["ui_protected"] is True  # signed in right away
+    assert TestClient(create_app(rt, run_scheduler=False)).get("/api/status").status_code == 401
+
+
+def test_https_only_marks_the_cookie_secure_and_refuses_plain_http(client, rt):
+    rt.set_ui_password("geheim-123")
+    rt.service.cfg.ui.https_only = True
+    r = _sign_in(client)
+    assert r.status_code == 400 and "HTTPS" in r.json()["detail"]
+    r = client.post("/api/login", json={"username": "admin", "password": "geheim-123"},
+                    headers={**H, "X-Forwarded-Proto": "https"})
+    assert r.status_code == 200 and "secure" in _cookie(r)
 
 
 # --- config editor ------------------------------------------------------------
@@ -540,3 +666,33 @@ def test_scheduler_can_be_held_from_the_dashboard(client, rt):
     assert client.post("/api/scheduler", json={"paused": True}, headers=H).json() == {"paused": True}
     assert client.get("/api/status").json()["paused"] is True
     assert client.post("/api/scheduler", json={"paused": False}, headers=H).json() == {"paused": False}
+
+
+def test_the_command_line_asks_for_a_new_password_twice(rt, monkeypatch, capsys):
+    import getpass
+    import sys
+
+    from harbor.__main__ import main
+
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    typed = iter(["neues-passwort", "vertippt-passwort"])
+    monkeypatch.setattr(getpass, "getpass", lambda prompt: next(typed))
+    assert main(["-c", str(rt.config_path), "set-ui-password"]) == 1
+    assert "stimmen nicht überein" in capsys.readouterr().err and not rt.ui_password_set()
+    typed = iter(["neues-passwort", "neues-passwort"])
+    assert main(["-c", str(rt.config_path), "set-ui-password"]) == 0
+    assert rt.check_ui_login("admin", "neues-passwort")
+
+
+def test_the_user_name_can_be_changed_in_the_configuration(client, rt):
+    rt.set_ui_password("geheim-123")
+    _sign_in(client)
+    form = client.get("/api/config").json()["form"]
+    form["ui"]["username"] = ""
+    assert client.post("/api/config", json={"form": form}, headers=H).status_code == 400
+    form["ui"]["username"] = "kapitaen"
+    assert client.post("/api/config", json={"form": form}, headers=H).status_code == 200
+    assert client.get("/api/status").json()["ui_user"] == "kapitaen"  # the session goes on
+    other = TestClient(create_app(rt, run_scheduler=False))
+    assert _sign_in(other).status_code == 401
+    assert _sign_in(other, username="kapitaen").status_code == 200

@@ -5,14 +5,15 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-import time
+import math
+import secrets
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 
 import yaml
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, ValidationError
 
 from .config import form_to_text, parse_config, text_to_form
@@ -20,13 +21,33 @@ from .providers.base import AccountBusy, LoginFailed, ProviderError
 from .providers.fake import FakeProvider
 from .runtime import Busy, Runtime
 from .service import JobBusy
+from .state import iso, parse
 
 HERE = Path(__file__).parent
 log = logging.getLogger("harbor.web")
 
 
+COOKIE = "harbor_session"
+SESSION = timedelta(hours=12)       # and no longer than the browser stays open
+REMEMBERED = timedelta(days=30)     # "stay signed in": counted from the last use
+FAILS_BEFORE_LOCK = 5
+LOCK_FIRST, LOCK_MAX = timedelta(minutes=1), timedelta(minutes=15)
+MIN_PASSWORD = 8
+
+
 class LoginBody(BaseModel):
     password: str | None = None
+
+
+class UiLoginBody(BaseModel):
+    username: str = ""
+    password: str = ""
+    remember: bool = False
+
+
+class PasswordBody(BaseModel):
+    old: str = ""
+    new: str = ""
 
 
 class CodeBody(BaseModel):
@@ -62,26 +83,59 @@ def _config_errors(fn):
 
 
 def create_app(rt: Runtime, run_scheduler: bool = True) -> FastAPI:
-    basic = HTTPBasic(auto_error=False)
-    good_login: set[str] = set()  # digests of verified credentials (scrypt is slow by design)
+    def now():
+        return rt.service.clock()
 
-    def guard(creds: HTTPBasicCredentials | None = Depends(basic)) -> None:
+    def key(token: str) -> str:
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def set_cookie(response: Response, token: str, remember: bool) -> None:
+        response.set_cookie(COOKIE, token, max_age=int(REMEMBERED.total_seconds()) if remember else None,
+                            httponly=True, samesite="strict", secure=rt.service.cfg.ui.https_only, path="/")
+
+    def start_session(response: Response, remember: bool) -> None:
+        token = secrets.token_urlsafe(32)
+        rt.service.state.add_session(key(token), now() + (REMEMBERED if remember else SESSION), remember)
+        set_cookie(response, token, remember)
+
+    def signed_in(request: Request, response: Response | None = None) -> bool:
         if not rt.ui_password_set():
+            return True
+        token = request.cookies.get(COOKIE)
+        row = rt.service.state.session(key(token)) if token else None
+        if not row or parse(row["expires"]) <= now():
+            return False
+        if row["remember"] and response is not None and now() + REMEMBERED - parse(row["expires"]) > timedelta(hours=1):
+            rt.service.state.extend_session(row["token"], now() + REMEMBERED)  # 30 days from the last use
+            set_cookie(response, token, True)
+        return True
+
+    def guard(request: Request, response: Response) -> None:
+        if not signed_in(request, response):
+            raise HTTPException(401, "Anmeldung erforderlich")
+
+    def locked_for() -> int:
+        """Seconds until the next sign-in attempt is allowed (0 = now)."""
+        until = parse(rt.service.state.setting("ui_login_locked_until") or None)
+        return math.ceil((until - now()).total_seconds()) if until and until > now() else 0
+
+    def wrong_login() -> None:
+        state = rt.service.state
+        fails = int(state.setting("ui_login_fails", "0")) + 1
+        state.set_setting("ui_login_fails", str(fails))
+        if fails < FAILS_BEFORE_LOCK:
             return
-        if creds:
-            digest = hashlib.sha256(f"{creds.username}\0{creds.password}".encode()).hexdigest()
-            if digest in good_login:
-                return
-            if rt.check_ui_login(creds.username, creds.password):
-                good_login.clear()
-                good_login.add(digest)
-                return
-            time.sleep(1)  # slow down password guessing
-        raise HTTPException(401, "Anmeldung erforderlich", {"WWW-Authenticate": 'Basic realm="iCloud Harbor"'})
+        lock = min(LOCK_MAX, LOCK_FIRST * 2 ** (fails - FAILS_BEFORE_LOCK))
+        state.set_setting("ui_login_locked_until", iso(now() + lock))
+        minutes = int(lock.total_seconds() // 60)
+        log.warning("dashboard sign-in locked for %d min after %d wrong attempts", minutes, fails)
+        rt.service.notifier.send("ui_lockout", "Dashboard: Anmeldung gesperrt",
+                                 f"{fails} falsche Anmeldeversuche in Folge. Die Anmeldung ist für {minutes} min gesperrt.",
+                                 key="ui_lockout", min_interval=timedelta(minutes=30))
 
     def csrf(x_requested_with: str | None = Header(None)) -> None:
         # A custom header forces a CORS preflight, so other sites cannot
-        # trigger actions through the browser's cached credentials.
+        # trigger actions through the browser's session.
         if x_requested_with != "harbor":
             raise HTTPException(403, "missing X-Requested-With header")
 
@@ -119,13 +173,68 @@ def create_app(rt: Runtime, run_scheduler: bool = True) -> FastAPI:
     def healthz():
         return {"status": "up"}
 
-    @app.get("/", response_class=HTMLResponse, dependencies=read)
-    def index():
+    @app.get("/", response_class=HTMLResponse)
+    def index(request: Request, response: Response):
+        if not signed_in(request, response):
+            return RedirectResponse("/login", 303)
         return (HERE / "dashboard.html").read_text(encoding="utf-8")
+
+    @app.get("/login", response_class=HTMLResponse)
+    def login_page(request: Request):
+        if signed_in(request):
+            return RedirectResponse("/", 303)
+        return (HERE / "login.html").read_text(encoding="utf-8")
+
+    @app.post("/api/login", dependencies=[Depends(csrf)])
+    def ui_login(body: UiLoginBody, request: Request, response: Response):
+        if not rt.ui_password_set():
+            return {"ok": True}
+        ui = rt.service.cfg.ui
+        if ui.https_only and "https" not in (request.url.scheme, request.headers.get("x-forwarded-proto")):
+            raise HTTPException(400, "Die Anmeldung ist nur über HTTPS möglich (Einstellung „nur über HTTPS“).")
+        wait = locked_for()
+        if wait:
+            raise HTTPException(429, f"Zu viele Fehlversuche. Nächster Versuch in {(wait + 59) // 60} min.")
+        if not rt.check_ui_login(body.username, body.password):
+            wrong_login()
+            wait = locked_for()
+            raise HTTPException(401, "Benutzername oder Passwort falsch." + (
+                f" Die Anmeldung ist jetzt für {(wait + 59) // 60} min gesperrt." if wait else ""))
+        rt.service.state.set_setting("ui_login_fails", "0")
+        start_session(response, body.remember)
+        return {"ok": True}
+
+    @app.post("/api/logout", dependencies=[Depends(csrf)])
+    def ui_logout(request: Request, response: Response):
+        token = request.cookies.get(COOKIE)
+        if token:
+            rt.service.state.delete_session(key(token))
+        response.delete_cookie(COOKIE, path="/")
+        return {"ok": True}
+
+    @app.post("/api/password", dependencies=write)
+    def ui_password(body: PasswordBody, response: Response):
+        if rt.ui_password_fixed():
+            raise HTTPException(400, f"Das Passwort ist über die Umgebungsvariable {rt.service.cfg.ui.password_env} "
+                                     "festgelegt und lässt sich hier nicht ändern.")
+        if len(body.new) < MIN_PASSWORD:
+            raise HTTPException(400, f"Das neue Passwort braucht mindestens {MIN_PASSWORD} Zeichen.")
+        if rt.ui_password_set():
+            wait = locked_for()
+            if wait:
+                raise HTTPException(429, f"Zu viele Fehlversuche. Nächster Versuch in {(wait + 59) // 60} min.")
+            if not rt.check_ui_login(rt.service.cfg.ui.username, body.old):
+                wrong_login()
+                raise HTTPException(400, "Das bisherige Passwort stimmt nicht.")
+        rt.set_ui_password(body.new)  # ends all sessions ...
+        start_session(response, False)  # ... this browser gets a new one
+        rt.service.state.event("info", "ui", "Passwort des Dashboards geändert. Alle anderen Sitzungen sind beendet.")
+        return {"ok": True}
 
     @app.get("/api/status", dependencies=read)
     def status():
-        return {**rt.service.status(), "ui_protected": rt.ui_password_set(), "config_error": rt.config_error}
+        return {**rt.service.status(), "ui_protected": rt.ui_password_set(), "ui_password_fixed": rt.ui_password_fixed(),
+                "ui_user": rt.service.cfg.ui.username, "config_error": rt.config_error}
 
     @app.get("/api/history", dependencies=read)
     def history(days: int = 30):

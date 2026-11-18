@@ -50,6 +50,11 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    expires TEXT NOT NULL,
+    remember INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS notif_log (
     key TEXT PRIMARY KEY,
     last_sent TEXT NOT NULL
@@ -237,6 +242,25 @@ class State:
 
     def set_setting(self, key: str, value: str) -> None:
         self._exec("INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)", (key, value))
+
+    # --- dashboard sessions (kept as the hash of the cookie value) ---------
+    def add_session(self, token: str, expires: datetime, remember: bool) -> None:
+        self._exec("DELETE FROM sessions WHERE expires < ?", (iso(utcnow()),))
+        self._exec("INSERT OR REPLACE INTO sessions (token, expires, remember) VALUES (?,?,?)",
+                   (token, iso(expires), int(remember)))
+
+    def session(self, token: str) -> dict[str, Any] | None:
+        rows = self._all("SELECT * FROM sessions WHERE token=?", (token,))
+        return rows[0] if rows else None
+
+    def extend_session(self, token: str, expires: datetime) -> None:
+        self._exec("UPDATE sessions SET expires=? WHERE token=?", (iso(expires), token))
+
+    def delete_session(self, token: str) -> None:
+        self._exec("DELETE FROM sessions WHERE token=?", (token,))
+
+    def clear_sessions(self) -> None:
+        self._exec("DELETE FROM sessions")
 
     # --- notification throttle --------------------------------------------
     def notif_last(self, key: str) -> datetime | None:
