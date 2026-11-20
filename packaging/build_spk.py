@@ -35,7 +35,7 @@ DIST = ROOT / "dist"
 PACKAGE = "icloudharbor"
 PORT = 8477
 OS_MIN_VER = "7.2-64570"
-BUILD_NUMBER = 39
+BUILD_NUMBER = 43
 
 # Standalone CPython from https://github.com/astral-sh/python-build-standalone
 PY_RELEASE = "20261026"

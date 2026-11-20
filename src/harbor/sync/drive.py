@@ -22,6 +22,29 @@ def _ignored(path: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatch(path, p) or any(fnmatch.fnmatch(part, p) for part in parts) for p in patterns)
 
 
+def _local_paths(remote: list[str]) -> dict[str, str]:
+    """Where each remote file goes below the target.
+
+    Names keep what iCloud calls them, except for white space at the start or end of a
+    folder or file name: DSM renames such a folder on its own while it is being filled
+    (to the name without it or, once that exists, to "..._WhiteSpaceConflict"), which
+    breaks the download in progress and scatters the rest. Two remote files that end up
+    with the same name this way - or that differ only by case, which DSM does not tell
+    apart either - are kept apart with " (2)", " (3)", ...
+    """
+    local, taken = {}, set()
+    plain = {path: "/".join(part.strip() or "_" for part in path.split("/")) for path in remote}
+    for path in sorted(remote, key=lambda p: (plain[p] != p, p)):  # unchanged names keep their place
+        rel, n = plain[path], 1
+        while rel.casefold() in taken:
+            n += 1
+            name = PurePosixPath(plain[path])
+            rel = str(name.with_name(f"{name.stem} ({n}){name.suffix}"))
+        taken.add(rel.casefold())
+        local[path] = rel
+    return local
+
+
 class _Trash:
     """A job view that always uses the trash, for local copies about to be replaced."""
 
@@ -43,37 +66,42 @@ def sync_drive(
             raise Cancelled()
         if not _ignored(f.path, job.ignore):
             remote[f.path] = f
+            stats["listed"] = len(remote)  # for the progress display while the folders are still being read
     known = state.items(job.name)
-    stats["seen"] = len(remote)
+    stats["total"] = len(remote)
 
     gone = {k: v for k, v in known.items() if k not in remote}
     check_delete_brake(job, len(gone), len(known), allow_deletes)
 
+    local = _local_paths(list(remote))
     for path, f in sorted(remote.items()):
         if stop():
             raise Cancelled()
+        stats["seen"] += 1
         item = known.get(path)
-        dest = safe_join(job.target, path)
+        rel = local[path]
+        dest = safe_join(job.target, rel)
         if item and dest.exists() and (item["etag"] == f.etag or f.etag.startswith(item["etag"] + "|")):
-            if item["etag"] != f.etag and not dry_run:  # recorded before Apple's change tag was tracked
-                state.put_item(job.name, path, f.etag, path, item["size"])
+            # recorded before Apple's change tag was tracked, or under a name DSM has changed since
+            if (item["etag"] != f.etag or item["path"] != rel) and not dry_run:
+                state.put_item(job.name, path, f.etag, rel, item["size"])
             stats["skipped"] += 1
             continue
         if not item and dest.exists() and dest.stat().st_size == f.size:
             if not dry_run:
-                state.put_item(job.name, path, f.etag, path, f.size)
+                state.put_item(job.name, path, f.etag, rel, f.size)
             stats["adopted"] += 1
             continue
         kind = "updated" if item else "downloaded"
         if dry_run:
             stats[kind] += 1
             stats["bytes"] += f.size
-            note_plan(stats, "replace" if dest.is_file() else "file", path)
+            note_plan(stats, "replace" if dest.is_file() else "file", rel)
             continue
         if dest.is_file() and (item is None or dest.stat().st_size != item["size"]):
             # iCloud wins, but a local file that Harbor did not write itself - edited
             # on the NAS, or left by another tool with different content - is never destroyed.
-            remove_gone(_Trash(job), state, {path: item or {"path": path, "size": -1}}, stats, dry_run=False)
+            remove_gone(_Trash(job), state, {path: {"size": -1, **(item or {}), "path": rel}}, stats, dry_run=False)
         try:
             # No size check: bundles ("packages") are delivered as a zip that differs
             # from the listed size. Truncated transfers already fail in the HTTP layer.
@@ -84,7 +112,7 @@ def sync_drive(
             track.fail(path, exc)
             continue
         track.ok()
-        state.put_item(job.name, path, f.etag, path, got)
+        state.put_item(job.name, path, f.etag, rel, got)
         stats[kind] += 1
         stats["bytes"] += got
 

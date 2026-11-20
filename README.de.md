@@ -12,10 +12,10 @@ prüft die Sitzung laufend, warnt vor dem Ablauf, meldet sofort, wenn ein neuer 
 nötig ist, und zeigt alles in einem Dashboard.
 
 > **Status: Beta (0.1.0).** Paket, Skripte und Sync-Logik sind durch automatisierte Tests
-> abgedeckt (siehe [Was getestet ist](#was-getestet-ist)). Der Foto-Sync lief auf einem echten
-> DSM‑7.4-System gegen ein echtes Apple-Konto. Der Drive-Sync wurde bisher nur gegen ein
-> simuliertes iCloud getestet. Andere NAS-Modelle und DSM-Versionen sind ungeprüft. Bis das
-> Vertrauen in die Einrichtung da ist, sollte eine unabhängige Sicherung der Daten bestehen.
+> abgedeckt (siehe [Was getestet ist](#was-getestet-ist)). Foto-Sync und Drive-Sync liefen auf einem
+> echten DSM‑7.4-System gegen ein echtes Apple-Konto. Andere NAS-Modelle und DSM-Versionen sind
+> ungeprüft. Bis das Vertrauen in die Einrichtung da ist, sollte eine unabhängige Sicherung der
+> Daten bestehen.
 
 ## Funktionen
 

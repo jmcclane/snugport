@@ -89,11 +89,13 @@ td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .list { background: var(--card); border-radius: 16px; }
 .list > * { padding: 16px 20px; border-bottom: .5px solid var(--line); }
 .list > *:last-child { border-bottom: 0; }
-.job { display: grid; grid-template-columns: minmax(130px, .9fr) minmax(0, 2.2fr) minmax(0, 1.7fr) auto; gap: 8px 24px; align-items: start; }
-.job .name { font-size: 17px; font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.jobs { display: grid; grid-template-columns: auto minmax(0, 2.2fr) minmax(0, 1.7fr) auto; column-gap: 24px; }  /* all rows share the columns */
+.job { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: 8px; align-items: start; }
+.job > :first-child { max-width: 280px; }
+.job .name { font-size: 17px; font-weight: 600; letter-spacing: -.01em; overflow-wrap: break-word; }
 .job .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .job .stock { font-weight: 600; font-variant-numeric: tabular-nums; }
-@media (max-width: 860px) { .job { grid-template-columns: 1fr; } .job .acts { justify-content: flex-start; position: relative; } }
+@media (max-width: 860px) { .jobs { grid-template-columns: minmax(0, 1fr); } .job > :first-child { max-width: none; } .job .acts { justify-content: flex-start; position: relative; } }
 .chan { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .chan b { font-weight: 600; }
 textarea { width: 100%; min-height: 420px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -201,6 +203,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .fh { font-size: 12px; color: var(--muted); }
 .savebar { position: sticky; bottom: 0; background: var(--bar); -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px); padding: 12px 0; margin-top: 4px; border-top: .5px solid var(--line); }
+details.detail summary { cursor: pointer; } details.detail div { margin: 6px 0 0 14px; }
 details.sub { margin-top: 6px; } details.sub summary { cursor: pointer; } details.sub div { margin: 6px 0 0 14px; overflow-wrap: anywhere; }
 /* Confirmation: a small sheet in the middle of the dimmed page. Cancel is the default and on Escape. */
 dialog { border: 0; border-radius: 18px; padding: 24px 22px 18px; width: min(400px, calc(100vw - 40px)); background: var(--card); color: var(--text);
@@ -324,6 +327,9 @@ const ACCOUNT = {
 const RUN = { ok: ["ok", T`Erfolgreich`], partial: ["warn", T`Teilweise`], failed: ["bad", T`Fehlgeschlagen`],
   auth: ["bad", T`Anmeldung fehlte`], blocked: ["warn", T`Löschbremse`], running: ["idle", T`Läuft`],
   interrupted: ["warn", T`Unterbrochen`], cancelled: ["idle", T`Abgebrochen`] };
+const errDetails = (r, pre = "", style = "") => { const list = r.stats && r.stats.errors || [];  // which files failed, and why
+  return !list.length ? `<div class="detail" ${style}>${pre}${esc(r.error)}</div>` : `<details class="detail" ${style}><summary>${pre}${esc(r.error)}${T` – Fehler zeigen`}</summary>
+    <div>${list.map(esc).join("<br>")}${r.stats.failed > list.length ? "<br>" + T`… und ${r.stats.failed - list.length} weitere` : ""}</div></details>`; };
 const badge = (map, key) => { const [cls, label] = map[key] || ["idle", key]; return `<span class="badge ${cls}">${esc(label)}</span>`; };
 const PLAN_KINDS = { original: T`Originale`, adjusted: T`bearbeitete Fassungen`, alternative: T`RAW-Zweitbilder`, live: T`Live-Photo-Videos`,
   file: T`neue Dateien`, replace: T`abweichende Dateien (vorhandene wandern in den Papierkorb)` };
@@ -425,22 +431,23 @@ function accountCard(a) {
 
 function jobsTable(jobs) {
   if (!jobs.length) return `<div class="card sub">${T`Noch keine Jobs. Lege unter „Konfiguration“ Foto- oder Drive-Jobs an.`}</div>`;
-  return `<div class="list">` + jobs.map(j => {
+  return `<div class="list jobs">` + jobs.map(j => {
     const n = esc(j.name), r = j.last_run;
-    const queued = j.running && !j.progress;  // claimed, but another job of this account is still running
+    const queued = j.waiting;  // claimed, but another job of this account is still running
     const mode = j.running_dry ? T`Testlauf` : T`echter Lauf`;
     let st = queued ? `<span class="badge idle">${T`Wartet auf anderen Job`} · ${mode}</span>` : j.running ? `<span class="badge ${j.running_dry ? "idle" : "warn"}">${T`Läuft`} · ${mode}</span>` : r ? badge(RUN, r.status) : `<span class="badge idle">${T`Noch nie gelaufen`}</span>`;
     if (j.blocked_by_auth && !j.running) st += ` <span class="badge bad">${T`Wartet auf Anmeldung`}</span>`;
     if (!j.enabled) st += ` <span class="badge idle">${T`Deaktiviert`}</span>`;
     const p = j.progress, pct = j.running && p && p.total ? Math.min(100, Math.round(100 * p.seen / p.total)) : null;
-    const prog = pct === null ? "" : `<div class="bar"><i style="width:${pct}%"></i></div>
-      <div class="sub">${T`${p.seen} von ${p.total} Aufnahmen geprüft (${pct} %)`}${j.recent && p.full ? T` · vollständiger Abgleich` : ""}</div>`;
+    const prog = pct === null ? (j.running && p && p.listed ? `<div class="sub">${T`Ordner werden gelesen · ${p.listed} Dateien gefunden`}</div>` : "")
+      : `<div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="sub">${j.kind === "photos" ? T`${p.seen} von ${p.total} Aufnahmen geprüft (${pct} %)` : T`${p.seen} von ${p.total} Dateien geprüft (${pct} %)`}${j.recent && p.full ? T` · vollständiger Abgleich` : ""}</div>`;
     const lastFull = j.last_full ? fmtTime(j.last_full) : T`noch nie`;
     const full = j.recent ? `<div class="sub">${T`prüft die neuesten ${j.recent}`} · ` + (j.full_every_days
       ? T`alles alle ${j.full_every_days} Tage, zuletzt ${lastFull}` + (j.full_due ? T` · nächster Lauf vollständig` : "")
       : T`vollständiger Abgleich nur von Hand, zuletzt ${lastFull}`) + `</div>` : "";
     const info = j.running ? statsLine(j.progress) : r ? `${fmtTime(r.finished || r.started)}${r.dry_run ? " " + T`(Testlauf)` : ""} · ${statsLine(r.stats)}` : "";
-    const err = (!j.running || queued) && r && r.error ? `<div class="detail">${queued ? T`Letzter Lauf: ` : ""}${esc(r.error)}</div>` : "";
+    const err = (!j.running || queued) && r && r.error ? errDetails(r, queued ? T`Letzter Lauf: ` : "") : "";
     const plan = j.running ? (j.progress && planLine(j.progress) ? `<div class="sub">${esc(planLine(j.progress))}</div>` : "") : r && r.dry_run ? planDetails(r.stats) : "";
     const off = j.running || j.blocked_by_auth ? "disabled" : "";
     const item = (act, label, note) => `<button data-act="${act}" data-name="${n}">${label}<span class="sub">${note}</span></button>`;
@@ -457,8 +464,8 @@ function jobsTable(jobs) {
       <div>${st}${prog}<div class="sub" style="margin-top:6px">${esc(info)}</div>${plan}${err}</div>
       <div><div class="sub path" title="${esc(j.target)}">${esc(shortPath(j.target))}</div><div class="sub">${esc(j.schedule)} · ${T`nächster Lauf`} ${j.blocked_by_auth || !j.enabled || SCHED_PAUSED ? "–" : fmtTime(j.next_due)}</div>
         <div class="sub">${T`letzter Erfolg: ${fmtTime(j.last_success)}`}</div>${full}</div>
-      <div class="acts">${j.running ? `<button class="b" data-act="cancel" data-name="${n}">${T`Abbrechen`}</button>` : ""}
-        <button class="b primary" data-act="run" data-name="${n}" ${off}>${T`Jetzt synchronisieren`}</button>${force}${more}</div></div>`;
+      <div class="acts">${j.running ? `<button class="b" data-act="cancel" data-name="${n}">${T`Abbrechen`}</button>`
+        : `<button class="b primary" data-act="run" data-name="${n}" ${off}>${T`Jetzt synchronisieren`}</button>${force}${more}`}</div></div>`;
   }).join("") + `</div>`;
 }
 
@@ -478,7 +485,7 @@ function render(s) {
     `<div class="card sub">${T`Noch kein Apple-Konto. Trage es unter „Konfiguration“ ein.`}</div>`);
   patch($("jobs"), jobsTable(s.jobs));
   patch($("schedctl"), s.paused
-    ? `<span class="badge warn">${T`Automatische Läufe angehalten`}</span> <button class="b" data-act="resume">${T`Fortsetzen`}</button>`
+    ? `<span class="badge warn">${T`Automatische Läufe angehalten`}</span> <button class="b" data-act="resume">${T`Automatische Läufe fortsetzen`}</button>`
     : `<button class="b" data-act="pause">${T`Automatische Läufe anhalten`}</button>`);
   patch($("channels"), `<div class="list">` + (s.channels.length ? s.channels.map(c =>
       `<div class="chan"><b>${esc(c.name)}</b><span class="sub">${esc(eventsLabel(c.events))}</span></div>`).join("") :
@@ -486,7 +493,7 @@ function render(s) {
     `<div><button class="b" data-act="notify-test" ${s.channels.length ? "" : "disabled"}>${T`Testnachricht senden`}</button></div></div>`);
   patch($("runs"), s.runs.length ? `<div class="runs plain">${s.runs.map(r =>
     `<div class="run"><div class="when">${fmtTime(r.started)}</div><div>${esc(r.job)}${r.dry_run ? ` <span class="sub">${T`(Testlauf)`}</span>` : ""}</div>
-     <div>${badge(RUN, r.status)}</div><div class="what sub">${esc(statsLine(r.stats))}${r.dry_run ? planDetails(r.stats) : ""}${r.error ? `<div class="detail" style="margin-top:2px">${esc(r.error)}</div>` : ""}</div></div>`).join("")}</div>`
+     <div>${badge(RUN, r.status)}</div><div class="what sub">${esc(statsLine(r.stats))}${r.dry_run ? planDetails(r.stats) : ""}${r.error ? errDetails(r, "", 'style="margin-top:2px"') : ""}</div></div>`).join("")}</div>`
     : `<div class="empty">${T`Noch keine Läufe.`}</div>`);
   patch($("events"), s.events.length ? `<div class="runs plain">${s.events.map(e =>
     `<div class="event"><div class="when sub">${fmtTime(e.ts)}</div><div class="sub">${esc(e.scope)}</div>
@@ -545,7 +552,7 @@ function drawHistory() {
        <div class="runs">${d.runs.map(r =>
          `<div class="run"><div class="when">${new Date(r.started).toLocaleTimeString(LOCALE, {timeStyle: "short"})} <span class="sub">· ${fmtSpan(r.started, r.finished)}</span></div>
           <div>${esc(r.job)}</div><div>${badge(RUN, r.status)}</div>
-          <div class="what sub">${esc(statsLine(r.stats))}${r.error ? `<div class="detail" style="margin-top:2px">${esc(r.error)}</div>` : ""}</div></div>`).join("")}</div>`
+          <div class="what sub">${esc(statsLine(r.stats))}${r.error ? errDetails(r, "", 'style="margin-top:2px"') : ""}</div></div>`).join("")}</div>`
     : `${T`kein Lauf an diesem Tag`}</span>`);
 }
 async function refreshHistory() { try { const h = await api("/api/history?days=" + histDays); if (JSON.stringify(h) !== JSON.stringify(historyData)) { historyData = h; drawHistory(); } } catch (e) {} }
@@ -867,6 +874,7 @@ function farReaching(old, neu) {
 
 const acct = name => "/api/accounts/" + encodeURIComponent(name);
 const job = name => "/api/jobs/" + encodeURIComponent(name) + "/run";
+let runClicked = 0;  // "Abbrechen" takes the place of the button that started the run: the rest of a double click must not stop it
 const ACTIONS = {
   async login(name) { const pw = $("pw-" + name); await api(acct(name) + "/login", {password: pw && pw.value || null});
     if (pw) pw.value = ""; toast(T`Anmeldung gestartet – bitte den Code vom Apple-Gerät eingeben.`); },
@@ -876,19 +884,20 @@ const ACTIONS = {
   async code(name) { const c = $("code-" + name); await api(acct(name) + "/2fa", {code: c.value}); c.value = ""; toast(T`Konto ist angemeldet.`); },
   async check(name) { await api(acct(name) + "/check", {}); toast(T`Sitzung geprüft.`); },
   async expire(name) { await api(acct(name) + "/simulate-expiry", {}); toast(T`Ablauf simuliert.`); },
-  async run(name) { await api(job(name), {}); toast(T`Sync gestartet.`); },
-  async "run-full"(name) { await api(job(name), {full: true}); toast(T`Vollständiger Abgleich gestartet – das dauert länger als ein gewöhnlicher Lauf.`); },
-  async "run-dry"(name) { await api(job(name), {dry_run: true}); toast(T`Testlauf gestartet – es wird nichts verändert.`); },
+  async run(name) { runClicked = Date.now(); await api(job(name), {}); toast(T`Sync gestartet.`); },
+  async "run-full"(name) { runClicked = Date.now(); await api(job(name), {full: true}); toast(T`Vollständiger Abgleich gestartet – das dauert länger als ein gewöhnlicher Lauf.`); },
+  async "run-dry"(name) { runClicked = Date.now(); await api(job(name), {dry_run: true}); toast(T`Testlauf gestartet – es wird nichts verändert.`); },
   async pause() { await api("/api/scheduler", {paused: true}); toast(T`Angehalten: Jobs starten nur noch von Hand. Bereits laufende Jobs laufen weiter.`); },
   async resume() { await api("/api/scheduler", {paused: false}); toast(T`Automatische Läufe laufen wieder nach Zeitplan.`); },
   async "events-clear"() { if (!await ask({ title: T`Protokoll leeren?`, ok: T`Leeren`, danger: true, text: T`Alle Ereignisse werden entfernt. Läufe und Verlauf bleiben erhalten.` })) return;
     await api("/api/events/clear", {}); toast(T`Protokoll geleert.`); },
   async "history-clear"() { if (!await ask({ title: T`Verlauf löschen?`, ok: T`Löschen`, danger: true, text: T`Verlauf und Liste der Läufe werden geleert. Der jeweils letzte Lauf eines Jobs bleibt stehen, weil Zeitplan und Überwachung ihn brauchen. Das Ereignisprotokoll bleibt erhalten.` })) return;
     await api("/api/history/clear", {}); await refreshHistory(); toast(T`Verlauf gelöscht.`); },
-  async cancel(name) { await api("/api/jobs/" + encodeURIComponent(name) + "/cancel", {}); toast(T`Wird abgebrochen – der Job endet nach der Datei, an der er gerade arbeitet.`); },
+  async cancel(name) { if (Date.now() - runClicked < 1000) return;
+    await api("/api/jobs/" + encodeURIComponent(name) + "/cancel", {}); toast(T`Wird abgebrochen – der Job endet nach der Datei, an der er gerade arbeitet.`); },
   async "run-force"(name) {
     if (!await ask({ title: T`Löschungen erlauben?`, ok: T`Erlauben`, danger: true, text: T`Alle Dateien dieses Jobs, die in iCloud fehlen, werden entfernt – je nach Einstellung des Jobs in den Papierkorb verschoben oder gelöscht.` })) return;
-    await api(job(name), {allow_deletes: true}); toast(T`Sync mit erlaubten Löschungen gestartet.`); },
+    runClicked = Date.now(); await api(job(name), {allow_deletes: true}); toast(T`Sync mit erlaubten Löschungen gestartet.`); },
   async "notify-test"() { const r = await api("/api/notify/test", {});
     const bad = r.deliveries.filter(d => !d.ok);
     toast(r.deliveries.map(d => `${d.channel}: ${d.ok ? T`gesendet` : T`Fehler – ` + d.error}`).join("\n"), bad.length > 0); },

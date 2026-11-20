@@ -106,6 +106,51 @@ def test_drive_mirror_ignore_update_and_trash(env, tmp_path):
     assert (again["trashed"], again["downloaded"], again["updated"]) == (0, 0, 0)
 
 
+def test_drive_names_lose_white_space_at_their_edges(env, tmp_path):
+    """DSM renames a folder that ends in a space while it is being filled."""
+    env.sign_in()
+    root = tmp_path / "drive"
+    env.provider.files = {"Family/Johanna /Fotos /a.zip": b"zip", "Family/Johanna /Laborwerte.pdf": b"pdf",
+                          " vorn/ b.txt ": b"b", "mit Leerzeichen innen/c d.txt": b"c"}
+    assert env.svc.run_job("drive")["stats"]["downloaded"] == 4
+    assert files(root) == ["Family/Johanna/Fotos/a.zip", "Family/Johanna/Laborwerte.pdf",
+                           "mit Leerzeichen innen/c d.txt", "vorn/b.txt"]
+    again = env.svc.run_job("drive")["stats"]
+    assert (again["skipped"], again["downloaded"], again["updated"]) == (4, 0, 0)
+    del env.provider.files["Family/Johanna /Laborwerte.pdf"]  # the trash finds the file under its local name
+    assert env.svc.run_job("drive")["stats"]["trashed"] == 1
+    assert not (root / "Family/Johanna/Laborwerte.pdf").exists()
+
+
+def test_drive_names_that_meet_after_trimming_stay_apart(env, tmp_path):
+    env.sign_in()
+    root = tmp_path / "drive"
+    env.provider.files = {"a/x.txt": b"plain", "a /x.txt": b"spaced", "b/y.txt": b"lower", "b/Y.TXT": b"upper"}
+    assert env.svc.run_job("drive")["stats"]["downloaded"] == 4
+    assert (root / "a/x.txt").read_bytes() == b"plain"  # the unchanged name keeps its place
+    assert (root / "a/x (2).txt").read_bytes() == b"spaced"
+    assert sorted(p.read_bytes() for p in (root / "b").iterdir()) == [b"lower", b"upper"]  # DSM ignores case
+    again = env.svc.run_job("drive")["stats"]
+    assert (again["skipped"], again["downloaded"], again["updated"]) == (4, 0, 0)
+
+
+def test_drive_file_recorded_under_its_untrimmed_name_is_taken_over(env, tmp_path):
+    """State written before names were trimmed: the file DSM renamed in the meantime is
+    not loaded again, and a later deletion in iCloud still finds it."""
+    env.sign_in()
+    root = tmp_path / "drive"
+    env.provider.files = {"Johanna /x.pdf": b"pdf"}
+    env.svc.run_job("drive")
+    item = env.svc.state.items("drive")["Johanna /x.pdf"]
+    env.svc.state.put_item("drive", "Johanna /x.pdf", item["etag"], "Johanna /x.pdf", item["size"])
+    stats = env.svc.run_job("drive")["stats"]
+    assert (stats["skipped"], stats["downloaded"], stats["updated"]) == (1, 0, 0)
+    assert env.svc.state.items("drive")["Johanna /x.pdf"]["path"] == "Johanna/x.pdf"
+    env.provider.files = {"other.txt": b"o"}
+    assert env.svc.run_job("drive", allow_deletes=True)["stats"]["trashed"] == 1
+    assert not (root / "Johanna/x.pdf").exists()
+
+
 def test_drive_delete_brake_stops_run_without_changes(env, tmp_path):
     env.sign_in()
     env.provider.files = {f"doc{i:03d}.txt": b"x" for i in range(100)}
@@ -795,6 +840,7 @@ def test_job_waiting_for_another_job_of_its_account_is_shown_as_waiting(env):
     jobs = {j["name"]: j for j in env.svc.status()["jobs"]}
     assert jobs["fotos"]["running"] and jobs["fotos"]["progress"] is not None
     assert jobs["drive"]["running"] and jobs["drive"]["progress"] is None  # queued: shown as waiting
+    assert jobs["drive"]["waiting"] and not jobs["fotos"]["waiting"]
     release.set()
     first.join(10), second.join(10)
     assert {r["job"]: r["status"] for r in env.state.runs()} == {"fotos": "ok", "drive": "ok"}
@@ -1721,7 +1767,8 @@ def test_a_run_knows_how_many_assets_it_is_about_to_look_at(env, tmp_path):
     assert env.svc.run_job("fotos")["stats"]["total"] == 6
     env.provider.count_photos = lambda library, album: None  # iCloud does not say
     assert env.svc.run_job("fotos")["stats"]["total"] is None
-    assert env.svc.run_job("drive")["stats"].get("total") is None
+    drive = env.svc.run_job("drive")["stats"]  # a Drive job knows it once the folders are read
+    assert drive["total"] == drive["seen"] > 0
 
 
 def test_an_archive_from_an_earlier_version_opens_and_gets_the_date_column(tmp_path):
@@ -1832,3 +1879,28 @@ def test_a_file_gone_on_the_nas_and_in_icloud_is_forgotten_not_counted_as_missin
     # the other photo deleted in iCloud is kept, file and entry (on_remote_delete: keep)
     assert (tmp_path / "photos/2026/01/IMG_1002.HEIC").exists() and env.state.item("fotos", "asset-0002")
     assert env.state.item("fotos", "asset-0001") is None
+
+
+def test_job_that_is_only_just_starting_is_not_shown_as_waiting(env):
+    env.sign_in()
+    env.svc._running.add("drive")  # claimed, the run has not begun to count yet, and no other job is at work
+    job = next(j for j in env.svc.status()["jobs"] if j["name"] == "drive")
+    assert job["running"] and job["progress"] is None and not job["waiting"]
+
+
+def test_drive_job_shows_its_progress(env):
+    import threading
+
+    env.sign_in()
+    started, release = threading.Event(), threading.Event()
+    original = env.provider.download_drive_file
+    env.provider.download_drive_file = lambda *a, **k: (started.set(), release.wait(5), original(*a, **k))[2]
+    t = env.svc.start_job("drive")
+    started.wait(5)
+    progress = next(j for j in env.svc.status()["jobs"] if j["name"] == "drive")["progress"]
+    files = progress["total"]
+    assert files > 1 and progress["listed"] == files and progress["seen"] == 1  # at the first of them
+    release.set()
+    t.join(10)
+    stats = env.state.runs("drive", 1)[0]["stats"]
+    assert stats["seen"] == stats["total"] == files

@@ -144,6 +144,8 @@ def drive(api):
     conn.get_node_data.side_effect = lambda wsid, share_id=None: folders[wsid]
     conn.get_file.side_effect = lambda file_id, zone="x", **kw: FakeResponse(f"content-{file_id}".encode())
     api.drive.root = DriveNode(conn, folders["root"])
+    # what DriveService.refresh_root does
+    api.drive.refresh_root.side_effect = lambda: setattr(api.drive, "root", DriveNode(conn, conn.get_node_data("root")))
     return conn
 
 
@@ -160,6 +162,12 @@ def test_drive_listing_of_subfolder_and_missing_folder(provider, drive):
     assert [f.path for f in provider.iter_drive_files("Dokumente/Steuer")] == ["2025.pdf"]
     with pytest.raises(ProviderError, match="not found"):
         list(provider.iter_drive_files("/Gibt/Es/Nicht"))
+
+
+def test_drive_listing_is_read_again_on_every_run(provider, drive):
+    assert "Dokumente/Steuer/2026.pdf" not in [f.path for f in provider.iter_drive_files("/")]
+    drive.get_node_data("tax")["items"].append(_file("2026", "pdf", 8, "f5"))  # added in iCloud after the first run
+    assert "Dokumente/Steuer/2026.pdf" in [f.path for f in provider.iter_drive_files("/")]
 
 
 def test_drive_download_and_empty_file(provider, drive, tmp_path):

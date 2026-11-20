@@ -302,6 +302,9 @@ class PyiCloudProvider:
     # --- drive ------------------------------------------------------------
     def iter_drive_files(self, remote_path: str) -> Iterator[RemoteFile]:
         try:
+            # pyicloud keeps the folder tree it has read. Without a fresh root every run
+            # after the first would see the listing of the first one.
+            self.api.drive.refresh_root()
             node = self.api.drive.root
             for part in [p for p in remote_path.split("/") if p]:
                 node = node[part]

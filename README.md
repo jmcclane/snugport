@@ -12,10 +12,9 @@ session continuously, warns before it expires, reports at once when a new verifi
 needed, and shows everything in a dashboard.
 
 > **Status: beta (0.1.0).** The package, its scripts and the sync logic are covered by automated
-> tests (see [What is tested](#what-is-tested)). Photo sync has been run on a real DSM 7.4 system
-> against a real Apple account. Drive sync has so far only been tested against a simulated
-> iCloud. Other NAS models and DSM versions are unverified. Keep an independent backup of your
-> data until you trust the setup.
+> tests (see [What is tested](#what-is-tested)). Photo sync and Drive sync have been run on a real
+> DSM 7.4 system against a real Apple account. Other NAS models and DSM versions are unverified.
+> Keep an independent backup of your data until you trust the setup.
 
 ## Features
 

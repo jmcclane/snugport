@@ -100,6 +100,10 @@ Zustände pro Konto: `ok` → `expiring_soon` → `needs_2fa` / `needs_password`
   bestehen (`on_remote_delete: keep`).
 - **Drive** verschiebt in iCloud gelöschte Dateien standardmäßig in einen Papierkorb
   (`.harbor-trash/`), statt sie zu entfernen.
+- **Namen in Drive** bleiben, wie sie in iCloud heißen, bis auf Leerraum am Anfang oder Ende
+  eines Ordner- oder Dateinamens. DSM benennt einen solchen Ordner um, während er gefüllt wird,
+  deshalb lässt Harbor diesen Leerraum weg. Namen, die dadurch gleich werden, unterscheidet
+  ein ` (2)`.
 - **Löschbremse:** Ein Lauf stoppt, wenn er mehr als 10 % der Dateien oder mehr als 50 Dateien
   entfernen würde (beides einstellbar).
 - **Auf dem NAS gelöscht bleibt gelöscht:** Ein von Hand aus dem Zielordner entferntes Foto

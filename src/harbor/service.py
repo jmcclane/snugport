@@ -407,6 +407,9 @@ class Service:
                 "enabled": job.enabled,
                 "schedule": self.schedule_text(job),
                 "running": name in self._running,
+                # claimed, but another job of its account is at work: one iCloud session, one job at a time
+                "waiting": name in self._running and name not in self.progress and any(
+                    other in self.progress and self.jobs[other].account == job.account for other in self._running),
                 "running_dry": self._dry.get(name, False) if name in self._running else None,
                 "progress": self.progress.get(name),
                 "blocked_by_auth": not self.auth[job.account].usable,

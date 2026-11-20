@@ -97,6 +97,9 @@ States per account: `ok` → `expiring_soon` → `needs_2fa` / `needs_password` 
   (`on_remote_delete: keep`).
 - **Drive** mirrors deletions into a trash folder (`.harbor-trash/`) by default instead of
   removing files.
+- **Drive names** are kept as they are in iCloud, except for white space at the start or end
+  of a folder or file name. DSM renames such a folder while it is being filled, so Harbor
+  leaves that white space out. Names that meet this way are told apart with ` (2)`.
 - **Delete guard:** a run stops if it would remove more than 10 % of the files or more than 50
   files (both configurable).
 - **Deleted on the NAS stays deleted:** a photo removed from the target folder by hand is not
