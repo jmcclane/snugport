@@ -99,7 +99,7 @@ def sync_drive(
             note_plan(stats, "replace" if dest.is_file() else "file", rel)
             continue
         if dest.is_file() and (item is None or dest.stat().st_size != item["size"]):
-            # iCloud wins, but a local file that Harbor did not write itself - edited
+            # iCloud wins, but a local file that Snugport did not write itself - edited
             # on the NAS, or left by another tool with different content - is never destroyed.
             remove_gone(_Trash(job), state, {path: {"size": -1, **(item or {}), "path": rel}}, stats, dry_run=False)
         try:

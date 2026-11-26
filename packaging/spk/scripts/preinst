@@ -5,7 +5,7 @@ case "$(uname -m)" in
         exit 0
         ;;
     *)
-        echo "iCloud Harbor needs a 64-bit Intel/AMD (x86_64) or ARM (aarch64) NAS. This device reports '$(uname -m)'." > "${SYNOPKG_TEMP_LOGFILE:-/dev/stderr}"
+        echo "Snugport needs a 64-bit Intel/AMD (x86_64) or ARM (aarch64) NAS. This device reports '$(uname -m)'." > "${SYNOPKG_TEMP_LOGFILE:-/dev/stderr}"
         exit 1
         ;;
 esac

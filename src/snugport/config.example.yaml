@@ -1,4 +1,4 @@
-# iCloud Harbor - Beispielkonfiguration
+# Snugport - Beispielkonfiguration
 # Werte der Form ${NAME} werden aus Umgebungsvariablen gelesen.
 
 accounts:
@@ -24,7 +24,7 @@ auth:
 photos:
   - name: fotos
     account: john
-    target: /volume1/icloud-harbor/Fotos
+    target: /volume1/snugport/Fotos
     folder_template: "{year}/{month}"   # auch {day} und {album}
     # interval_minutes: 60         # eigener Zeitplan nur fuer diesen Job
     # daily_at: "04:15"            # ... oder eigene Uhrzeit (nicht beides)
@@ -39,7 +39,7 @@ photos:
     # versions: [adjusted, original]               # + Originale bearbeiteter Aufnahmen
     # versions: [adjusted, original, alternative]  # + RAW-Zweitbilder
     # one_visible_file: false      # Sonderfall: Original und Bearbeitung nebeneinander wie bei icloudpd
-    # on_remote_delete: keep       # keep = Archiv, trash = in .harbor-trash, delete = loeschen
+    # on_remote_delete: keep       # keep = Archiv, trash = in .snugport-trash, delete = loeschen
     #                              # (nicht mit albums; mit recent nur beim vollstaendigen Abgleich)
     # recent: 500                  # nur die N zuletzt hinzugefuegten (nicht zusammen mit albums)
     # full_every_days: 7           # mit recent: trotzdem alle N Tage die ganze Mediathek abgleichen
@@ -49,10 +49,10 @@ photos:
 drive:
   - name: drive
     account: john
-    target: /volume1/icloud-harbor/Drive
+    target: /volume1/snugport/Drive
     remote_path: /                 # Unterordner in iCloud Drive
     ignore: [".DS_Store", "*.tmp"]   # Muster wie rclone --exclude, z. B. "Geteilt/**"
-    on_remote_delete: trash        # keep = liegen lassen, trash = in .harbor-trash, delete = loeschen
+    on_remote_delete: trash        # keep = liegen lassen, trash = in .snugport-trash, delete = loeschen
     max_delete_percent: 10         # Loeschbremse
     max_delete_count: 50
 

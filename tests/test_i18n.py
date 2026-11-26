@@ -9,14 +9,14 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from harbor import i18n
-from harbor.config import form_to_text, parse_config, text_to_form
-from harbor.runtime import Runtime
-from harbor.web import create_app
+from snugport import i18n
+from snugport.config import form_to_text, parse_config, text_to_form
+from snugport.runtime import Runtime
+from snugport.web import create_app
 
-SRC = Path(__file__).parent.parent / "src" / "harbor"
+SRC = Path(__file__).parent.parent / "src" / "snugport"
 PAGES = ("dashboard.html", "login.html")
-SAME_IN_BOTH = {"iCloud Harbor"}
+SAME_IN_BOTH = {"Snugport"}
 
 
 def texts(page: str) -> set[str]:
@@ -69,7 +69,7 @@ def test_templates_stay_readable_for_the_check():
 
 
 def client(tmp_path, monkeypatch, language=None):
-    monkeypatch.delenv("HARBOR_UI_PASSWORD", raising=False)
+    monkeypatch.delenv("SNUGPORT_UI_PASSWORD", raising=False)
     path = tmp_path / "config.yaml"
     path.write_text(f"data_dir: {tmp_path}/data\n" + (f"language: {language}\n" if language else ""))
     return TestClient(create_app(Runtime(path), run_scheduler=False))
@@ -94,7 +94,7 @@ def test_pages_in_english_carry_the_table(tmp_path, monkeypatch):
 def test_sign_in_page_in_english(tmp_path, monkeypatch):
     c = client(tmp_path, monkeypatch, "en")
     c.app.state  # the app exists; set a password so that the sign-in page is shown
-    c.post("/api/password", json={"old": "", "new": "correct horse"}, headers={"X-Requested-With": "harbor"})
+    c.post("/api/password", json={"old": "", "new": "correct horse"}, headers={"X-Requested-With": "snugport"})
     page = TestClient(c.app).get("/login").text
     assert '<html lang="en">' in page and '"Angemeldet bleiben": "Keep me signed in"' in page
 
@@ -162,12 +162,12 @@ photos:
     ("en", "every 6 h", "Wrong username or password.", "Job 'x' not found"),
 ])
 def test_service_speaks_the_configured_language(tmp_path, monkeypatch, language, schedule, wrong, missing):
-    monkeypatch.delenv("HARBOR_UI_PASSWORD", raising=False)
+    monkeypatch.delenv("SNUGPORT_UI_PASSWORD", raising=False)
     path = tmp_path / "config.yaml"
     path.write_text(SMALL.format(tmp=tmp_path, language=language))
     rt = Runtime(path)
     c = TestClient(create_app(rt, run_scheduler=False))
-    h = {"X-Requested-With": "harbor"}
+    h = {"X-Requested-With": "snugport"}
     assert c.get("/api/status").json()["jobs"][0]["schedule"] == schedule
     assert c.post("/api/jobs/x/run", json={}, headers=h).json()["detail"] == missing
     rt.set_ui_password("correct horse")
@@ -175,7 +175,7 @@ def test_service_speaks_the_configured_language(tmp_path, monkeypatch, language,
 
 
 def test_language_changes_when_the_configuration_is_saved(tmp_path, monkeypatch):
-    monkeypatch.delenv("HARBOR_UI_PASSWORD", raising=False)
+    monkeypatch.delenv("SNUGPORT_UI_PASSWORD", raising=False)
     path = tmp_path / "config.yaml"
     path.write_text(SMALL.format(tmp=tmp_path, language="de"))
     rt = Runtime(path)
@@ -196,5 +196,5 @@ def test_example_follows_the_language(tmp_path, monkeypatch):
 
 def test_generated_file_is_headed_in_its_language():
     form = text_to_form("language: en\nstale_after_hours: 24")
-    assert form_to_text(form).startswith("# iCloud Harbor - configuration (created in the dashboard)\n")
-    assert form_to_text({**form, "language": "de"}).startswith("# iCloud Harbor - Konfiguration (im Dashboard erzeugt)\n")
+    assert form_to_text(form).startswith("# Snugport - configuration (created in the dashboard)\n")
+    assert form_to_text({**form, "language": "de"}).startswith("# Snugport - Konfiguration (im Dashboard erzeugt)\n")

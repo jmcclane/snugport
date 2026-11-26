@@ -1,6 +1,6 @@
 #!/bin/sh
 # Verify that the bundled runtime works here, then store the dashboard password.
-PKG="icloudharbor"
+PKG="snugport"
 DEST="${SYNOPKG_PKGDEST:-/var/packages/${PKG}/target}"
 VAR="${SYNOPKG_PKGVAR:-/var/packages/${PKG}/var}"
 MSG="${SYNOPKG_TEMP_LOGFILE:-/dev/stderr}"
@@ -9,9 +9,9 @@ export SYNOPKG_PKGVAR="${VAR}"
 mkdir -p "${VAR}"
 chmod 700 "${VAR}" 2>/dev/null
 
-if ! "${DEST}/bin/harbor" selftest > "${VAR}/selftest.log" 2>&1; then
+if ! "${DEST}/bin/snugport" selftest > "${VAR}/selftest.log" 2>&1; then
     {
-        echo "iCloud Harbor: the bundled runtime does not work on this NAS."
+        echo "Snugport: the bundled runtime does not work on this NAS."
         tail -n 12 "${VAR}/selftest.log"
     } > "${MSG}"
     exit 1
@@ -19,8 +19,8 @@ fi
 
 # Set by the install wizard. Empty on upgrades, where the stored password stays.
 if [ -n "${wizard_ui_password}" ]; then
-    if ! printf '%s\n' "${wizard_ui_password}" | "${DEST}/bin/harbor" set-ui-password >> "${VAR}/selftest.log" 2>&1; then
-        echo "iCloud Harbor: the dashboard password could not be stored (at least 8 characters are required)." > "${MSG}"
+    if ! printf '%s\n' "${wizard_ui_password}" | "${DEST}/bin/snugport" set-ui-password >> "${VAR}/selftest.log" 2>&1; then
+        echo "Snugport: the dashboard password could not be stored (at least 8 characters are required)." > "${MSG}"
         exit 1
     fi
 fi

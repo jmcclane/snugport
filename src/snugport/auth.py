@@ -28,7 +28,7 @@ from .notify import Notifier
 from .providers.base import AccountBusy, AuthRequired, AuthStatus, LoginFailed, Provider, ProviderError, short_error
 from .state import State, iso, parse, utcnow
 
-log = logging.getLogger("harbor.auth")
+log = logging.getLogger("snugport.auth")
 
 USABLE = ("ok", "expiring_soon")
 PROBE_FAILURES_BEFORE_ERROR = 3
@@ -188,7 +188,7 @@ class AuthManager:
 
     def _usable_state(self) -> str:
         if not self.row["trusted_since"]:
-            # Session existed before Harbor tracked it; start the clock now.
+            # Session existed before Snugport tracked it; start the clock now.
             self.state.update_account(self.name, trusted_since=iso(self.clock()))
         left = self.days_left()
         if left is not None and left <= self.cfg.warn_days_before_expiry:

@@ -1,10 +1,10 @@
 {
     ".url": {
-        "com.icloudharbor.app": {
+        "com.snugport.app": {
             "type": "url",
-            "title": "iCloud Harbor",
+            "title": "Snugport",
             "desc": "iCloud Photos and Drive sync",
-            "icon": "images/harbor-{0}.png",
+            "icon": "images/snugport-{0}.png",
             "protocol": "http",
             "port": "8477",
             "url": "/",

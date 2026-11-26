@@ -4,11 +4,11 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 
-from harbor.config import Config
-from harbor.notify import Notifier
-from harbor.providers.fake import FakeProvider
-from harbor.service import Service
-from harbor.state import State
+from snugport.config import Config
+from snugport.notify import Notifier
+from snugport.providers.fake import FakeProvider
+from snugport.service import Service
+from snugport.state import State
 
 
 class Clock:

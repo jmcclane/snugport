@@ -2,16 +2,16 @@
 
 [English](ARCHITECTURE.md) | **Deutsch**
 
-Dieses Dokument beschreibt, wie iCloud Harbor aufgebaut ist und warum.
+Dieses Dokument beschreibt, wie Snugport aufgebaut ist und warum.
 
 ## Überblick
 
-Harbor ist ein einzelner Python-Dienst. Er hält eine Sitzung pro Apple-Konto, startet Sync-Jobs
+Snugport ist ein einzelner Python-Dienst. Er hält eine Sitzung pro Apple-Konto, startet Sync-Jobs
 nach Zeitplan, hält in einer SQLite-Datenbank fest, was er getan hat, und liefert ein Dashboard
 aus.
 
 ```
-┌────────────────────────── harbor ──────────────────────────┐
+┌───────────────────────── snugport ─────────────────────────┐
 │  Web-Dashboard / JSON-API (FastAPI)       CLI              │
 │        │                                  │                │
 │  ┌─────▼──────────── Dienst / Zeitplaner ─▼─────────────┐  │
@@ -28,28 +28,28 @@ aus.
 
 | Modul | Aufgabe |
 |---|---|
-| `harbor/service.py` | Zeitplaner, Ausführung der Jobs, Watchdog |
-| `harbor/auth.py` | Sitzungszustand pro Konto, Erneuerung, Warnungen |
-| `harbor/sync/photos.py`, `harbor/sync/drive.py` | Die beiden Job-Arten |
-| `harbor/sync/common.py` | Downloads, Pfadschutz, Papierkorb, Löschbremse |
-| `harbor/providers/` | Zugriff auf iCloud hinter einer Schnittstelle (`base.py`) |
-| `harbor/state.py` | SQLite: Läufe, Ereignisse, bekannte Dateien, Sitzungen des Dashboards |
-| `harbor/notify.py` | Benachrichtigungskanäle |
-| `harbor/web.py`, `harbor/dashboard.html`, `harbor/login.html` | JSON-API, das Dashboard als einzelne Seite und seine Anmeldeseite |
-| `harbor/runtime.py` | Hält den laufenden Dienst, tauscht ihn beim Speichern der Konfiguration, Dashboard-Passwort |
-| `harbor/i18n.py`, `harbor/messages_en.json`, `harbor/ui_en.json` | Englische Texte des Dienstes und der Seiten |
-| `harbor/config.py` | Konfigurationsmodell (YAML) |
+| `snugport/service.py` | Zeitplaner, Ausführung der Jobs, Watchdog |
+| `snugport/auth.py` | Sitzungszustand pro Konto, Erneuerung, Warnungen |
+| `snugport/sync/photos.py`, `snugport/sync/drive.py` | Die beiden Job-Arten |
+| `snugport/sync/common.py` | Downloads, Pfadschutz, Papierkorb, Löschbremse |
+| `snugport/providers/` | Zugriff auf iCloud hinter einer Schnittstelle (`base.py`) |
+| `snugport/state.py` | SQLite: Läufe, Ereignisse, bekannte Dateien, Sitzungen des Dashboards |
+| `snugport/notify.py` | Benachrichtigungskanäle |
+| `snugport/web.py`, `snugport/dashboard.html`, `snugport/login.html` | JSON-API, das Dashboard als einzelne Seite und seine Anmeldeseite |
+| `snugport/runtime.py` | Hält den laufenden Dienst, tauscht ihn beim Speichern der Konfiguration, Dashboard-Passwort |
+| `snugport/i18n.py`, `snugport/messages_en.json`, `snugport/ui_en.json` | Englische Texte des Dienstes und der Seiten |
+| `snugport/config.py` | Konfigurationsmodell (YAML) |
 
 ## Entwurfsentscheidungen
 
 **Natives DSM-Paket mit eigener Laufzeit.** Das Paket bringt ein eigenständiges CPython und alle
 Abhängigkeiten als Binär-Wheels mit. Es braucht weder Docker noch ein Python aus einer anderen
-Paketquelle und läuft als unprivilegierter Paketbenutzer `icloudharbor`. Es gibt ein Paket pro
+Paketquelle und läuft als unprivilegierter Paketbenutzer `snugport`. Es gibt ein Paket pro
 CPU-Familie (x86_64, aarch64), wie Synology es für Binärpakete verlangt, dazu ein universelles
 Ausweichpaket.
 
 **pyicloud hinter einer Provider-Schnittstelle.** Apple bietet keine offizielle Schnittstelle;
-jedes Werkzeug dieser Art spricht die private Web-Schnittstelle von icloud.com an. Harbor nutzt
+jedes Werkzeug dieser Art spricht die private Web-Schnittstelle von icloud.com an. Snugport nutzt
 [pyicloud](https://github.com/timlaing/pyicloud), weil es aktiv gepflegt wird und Fotos, Drive
 und die Anmeldevarianten in einer Sitzung abdeckt. Alle Aufrufe laufen über
 `providers/pyicloud_provider.py`; der übrige Code kennt nur die Schnittstelle in
@@ -80,10 +80,10 @@ Zustände pro Konto: `ok` → `expiring_soon` → `needs_2fa` / `needs_password`
   2. eine Passwort-Anmeldung ohne Code, solange Apple der Sitzung noch vertraut (nur wenn ein
      Passwort verfügbar ist),
   3. Passwort und Bestätigungscode im Dashboard.
-- **Nie mehr als ein automatischer Versuch.** Verlangt Apple einen Code, wartet Harbor auf den
+- **Nie mehr als ein automatischer Versuch.** Verlangt Apple einen Code, wartet Snugport auf den
   Nutzer. Wiederholte Versuche würden Geräte mit Codes fluten und können das Konto sperren.
 - **Vorwarnung** `warn_days_before_expiry` Tage vor dem erwarteten Ablauf. Apple veröffentlicht
-  die Lebensdauer einer Sitzung nicht. Harbor beginnt mit `session_lifetime_days` und misst
+  die Lebensdauer einer Sitzung nicht. Snugport beginnt mit `session_lifetime_days` und misst
   dann, wie lange eine Sitzung tatsächlich hielt; dieser Wert gilt ab dem nächsten Zyklus.
 - **Bewusste Erneuerung** beendet die alte Sitzung, damit Apple einen Code verlangt und eine
   neue Vertrauensperiode zu einem selbst gewählten Zeitpunkt beginnt.
@@ -99,10 +99,10 @@ Zustände pro Konto: `ok` → `expiring_soon` → `needs_2fa` / `needs_password`
 - **Fotos** bleiben standardmäßig erhalten: Wird ein Foto in iCloud gelöscht, bleibt es lokal
   bestehen (`on_remote_delete: keep`).
 - **Drive** verschiebt in iCloud gelöschte Dateien standardmäßig in einen Papierkorb
-  (`.harbor-trash/`), statt sie zu entfernen.
+  (`.snugport-trash/`), statt sie zu entfernen.
 - **Namen in Drive** bleiben, wie sie in iCloud heißen, bis auf Leerraum am Anfang oder Ende
   eines Ordner- oder Dateinamens. DSM benennt einen solchen Ordner um, während er gefüllt wird,
-  deshalb lässt Harbor diesen Leerraum weg. Namen, die dadurch gleich werden, unterscheidet
+  deshalb lässt Snugport diesen Leerraum weg. Namen, die dadurch gleich werden, unterscheidet
   ein ` (2)`.
 - **Löschbremse:** Ein Lauf stoppt, wenn er mehr als 10 % der Dateien oder mehr als 50 Dateien
   entfernen würde (beides einstellbar).
@@ -123,10 +123,10 @@ daneben. Fotogalerien wie Synology Photos erfassen normale Mediendateien, ignori
 Dateien mit unbekannter Endung. So erscheint nichts doppelt, und nichts geht verloren.
 
 Ein Live Photo besteht aus einem Standbild und einem Video. Galerien führen beide über eine
-Kennung zusammen, die in beiden Dateien steht. Bei einem bearbeiteten Live Photo lädt Harbor
+Kennung zusammen, die in beiden Dateien steht. Bei einem bearbeiteten Live Photo lädt Snugport
 das Video, das zum bearbeiteten Standbild gehört, damit das Paar weiterhin zusammenpasst.
 
-Ersetzt Harbor eine Datei unter demselben Namen, entfernt es vorher Synologys Cache-Eintrag zu
+Ersetzt Snugport eine Datei unter demselben Namen, entfernt es vorher Synologys Cache-Eintrag zu
 dieser Datei (`@eaDir/<name>/`). Andernfalls zeigt DSM weiterhin an, was es aus der alten Datei
 gelesen hat.
 

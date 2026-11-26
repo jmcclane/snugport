@@ -2,7 +2,7 @@
 dependency work on this machine, without touching Apple or the real data.
 
 Used by the DSM package's postinst (so a broken install fails loudly) and
-for troubleshooting: ``harbor selftest``.
+for troubleshooting: ``snugport selftest``.
 """
 
 from __future__ import annotations
@@ -102,13 +102,13 @@ def run() -> int:
         assert r.status_code == 200 and r.json()["healthy"]
         rt.service.state.close()
 
-    print(f"iCloud Harbor self-test - Python {platform.python_version()} on {platform.machine()} "
+    print(f"Snugport self-test - Python {platform.python_version()} on {platform.machine()} "
           f"({platform.libc_ver()[0]} {platform.libc_ver()[1]})")
     ok = step("imports", imports)
     ok &= step("tls", tls)
     ok &= step("scrypt", scrypt)
     ok &= step("sqlite", sqlite)
-    with tempfile.TemporaryDirectory(prefix="harbor-selftest-") as d:
+    with tempfile.TemporaryDirectory(prefix="snugport-selftest-") as d:
         tmp = Path(d)
         ok &= step("pyicloud", lambda: pyicloud_offline(tmp))
         ok &= step("sync", lambda: demo_sync(tmp))

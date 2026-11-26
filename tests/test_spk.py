@@ -19,11 +19,11 @@ from pathlib import Path
 
 import pytest
 
-from harbor.config import UiCfg
+from snugport.config import UiCfg
 
 ROOT = Path(__file__).resolve().parent.parent
 VARIANTS = {"x86_64": ["x86_64"], "aarch64": ["aarch64"], "noarch": ["x86_64", "aarch64"]}
-SPKS = {v: next(iter((ROOT / "dist").glob(f"icloudharbor-*-{v}.spk")), None) for v in VARIANTS}
+SPKS = {v: next(iter((ROOT / "dist").glob(f"snugport-*-{v}.spk")), None) for v in VARIANTS}
 pytestmark = pytest.mark.skipif(not all(SPKS.values()), reason="packages not built")
 
 ARCHES = {"x86_64": (62, "/lib64/ld-linux-x86-64.so.2"), "aarch64": (183, "/lib/ld-linux-aarch64.so.1")}
@@ -96,7 +96,7 @@ def test_spk_layout(spk):
 
 def test_info_fields(info, payload, variant):
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-    assert info["package"] == "icloudharbor"
+    assert info["package"] == "snugport"
     assert re.fullmatch(r"[a-zA-Z0-9]+", info["package"]), "package name doubles as the DSM user name"
     assert re.fullmatch(rf"{re.escape(version)}-\d+", info["version"])
     major, minor = map(int, re.match(r"(\d+)\.(\d+)-\d+$", info["os_min_ver"]).groups())
@@ -156,7 +156,7 @@ def test_one_port_everywhere(spk, info, payload):
     port = str(UiCfg().port)
     _, read, _ = payload
     assert info["adminport"] == port
-    assert f'dst.ports="{port}/tcp"' in read("ui/icloudharbor.sc").decode()
+    assert f'dst.ports="{port}/tcp"' in read("ui/snugport.sc").decode()
     ui = json.loads(read("ui/config"))[".url"][info["dsmappname"]]
     assert ui["port"] == port and ui["type"] == "url" and ui["allUsers"] is False
     # exactly the keys SynoCommunity's generator writes for its DSM 7 packages
@@ -204,7 +204,7 @@ def test_payload_is_clean(payload):
         base = Path(name).name
         assert "__pycache__" not in name and not base.endswith(".pyc"), name
         assert base != ".DS_Store" and not base.startswith("._"), name
-    assert members["bin/harbor"].mode & 0o111
+    assert members["bin/snugport"].mode & 0o111
     assert {n.split("/")[0] for n in members} == {"app", "bin", "runtime", "ui"}
 
 
@@ -215,13 +215,13 @@ def test_only_the_runtimes_of_this_variant_are_bundled(payload, variant):
 
 def test_application_code_matches_source(payload):
     members, read, _ = payload
-    src = ROOT / "src" / "harbor"
+    src = ROOT / "src" / "snugport"
     expected = {str(f.relative_to(src)) for f in src.rglob("*") if f.is_file() and "__pycache__" not in f.parts}
-    shipped = {n[len("app/harbor/"):] for n, m in members.items() if n.startswith("app/harbor/") and m.isfile()}
+    shipped = {n[len("app/snugport/"):] for n, m in members.items() if n.startswith("app/snugport/") and m.isfile()}
     assert shipped == expected
     assert {"dashboard.html", "config.example.yaml", "selftest.py"} <= shipped
     for rel in expected:
-        assert read(f"app/harbor/{rel}") == (src / rel).read_bytes(), f"{rel} is stale - rebuild the package"
+        assert read(f"app/snugport/{rel}") == (src / rel).read_bytes(), f"{rel} is stale - rebuild the package"
 
 
 def elf_header(data):
@@ -295,7 +295,7 @@ def test_dsm_notification_strings_match_the_code(info, payload):
     """synodsmnotify resolves '<package>:<section>:<key>' in ui/texts/<lang>/strings."""
     import configparser
 
-    from harbor import notify
+    from snugport import notify
 
     members, read, _ = payload
     assert (notify.DSM_PACKAGE, notify.DSM_APP) == (info["package"], info["dsmappname"])
@@ -304,7 +304,7 @@ def test_dsm_notification_strings_match_the_code(info, payload):
     for lang in ("enu", "ger"):
         strings = configparser.ConfigParser()
         strings.read_string(read(f"ui/texts/{lang}/strings").decode())
-        assert strings["app"]["app_name"] == '"iCloud Harbor"'
+        assert strings["app"]["app_name"] == '"Snugport"'
         assert strings["notify"]["message"] == '"{0}: {1}"'
         mails = read(f"ui/texts/{lang}/mails").decode()  # event definition for DSM's own notification system
-        assert "[HarborMessage]" in mails and "Category: iCloud Harbor" in mails and "%MESSAGE%" in mails
+        assert "[SnugportMessage]" in mails and "Category: Snugport" in mails and "%MESSAGE%" in mails

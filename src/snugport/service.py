@@ -20,7 +20,7 @@ from .state import State, iso, parse, utcnow
 from .sync import Cancelled, DeleteBrake, sync_drive, sync_photos
 from .sync.common import new_stats
 
-log = logging.getLogger("harbor.service")
+log = logging.getLogger("snugport.service")
 
 GOOD = ("ok", "partial")
 FAIL_THROTTLE = timedelta(hours=6)
@@ -73,7 +73,7 @@ class Service:
         self.cfg = cfg
         i18n.set_language(cfg.language)
         self.clock = clock
-        self.state = state or State(cfg.data_dir / "harbor.db")
+        self.state = state or State(cfg.data_dir / "snugport.db")
         self.notifier = notifier or Notifier(cfg.notifications, self.state, clock=clock)
         self.notifier.accounts = {a.name: a for a in cfg.accounts}
         self.providers = {a.name: (providers or {}).get(a.name) or make_provider(a, cfg.data_dir)
@@ -141,7 +141,7 @@ class Service:
             return True
 
     def _stock(self, name: str) -> dict[str, Any]:
-        """What is in the folder: the files Harbor knows, less those found missing on the last full run."""
+        """What is in the folder: the files Snugport knows, less those found missing on the last full run."""
         totals = self.state.item_totals(name)
         missing, missing_bytes = map(int, self.state.setting(f"missing:{name}", "0 0").split())
         missing = min(missing, totals["count"])

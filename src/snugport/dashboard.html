@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>iCloud Harbor</title>
+<title>Snugport</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f6feb'/%3E%3Cpath d='M16 6a3 3 0 0 1 1.2 5.75V14h3.3v2.4h-3.3v7.4a6.6 6.6 0 0 0 5.1-4.7l-1.9.5 2.9-4.6 2.5 4.8-1.6-.4A9.2 9.2 0 0 1 16 26.6a9.2 9.2 0 0 1-8.2-7.2l-1.6.4 2.5-4.8 2.9 4.6-1.9-.5a6.6 6.6 0 0 0 5.1 4.7v-7.4h-3.3V14h3.3v-2.25A3 3 0 0 1 16 6zm0 1.9a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 /* System colours with a light and a dark value each; status colours are only ever used for status. */
@@ -236,7 +236,7 @@ dialog form .b { flex: 1; min-height: 40px; }
 </head>
 <body>
 <header>
-  <h1>iCloud Harbor</h1><span class="ver" id="ver"></span>
+  <h1>Snugport</h1><span class="ver" id="ver"></span>
   <nav>
     <button data-tab="overview" class="on">Übersicht</button>
     <button data-tab="config">Konfiguration</button>
@@ -376,7 +376,7 @@ function toast(msg, bad) { const t = $("toast"); t.textContent = msg; t.classNam
 
 async function api(path, body) {
   const opt = body === undefined ? {} : { method: "POST", body: JSON.stringify(body),
-    headers: {"Content-Type": "application/json", "X-Requested-With": "harbor"} };
+    headers: {"Content-Type": "application/json", "X-Requested-With": "snugport"} };
   const res = await fetch(path, opt);
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && path !== "/api/login") { location.href = "/login"; await new Promise(() => {}); }  // session ended
@@ -576,7 +576,7 @@ const NONAME = T`ohne Namen`;
 const cfg = { mode: "form", form: null, custom: new Set(), tab: 0 };
 const INTERVALS = [[15, T`alle 15 Minuten`], [30, T`alle 30 Minuten`], [60, T`stündlich`], [180, T`alle 3 Stunden`],
   [360, T`alle 6 Stunden`], [720, T`alle 12 Stunden`], [1440, T`täglich`]];
-const ON_DELETE = [["keep", T`auf dem NAS behalten`], ["trash", T`in den Papierkorb (.harbor-trash) verschieben`], ["delete", T`auf dem NAS löschen`]];
+const ON_DELETE = [["keep", T`auf dem NAS behalten`], ["trash", T`in den Papierkorb (.snugport-trash) verschieben`], ["delete", T`auf dem NAS löschen`]];
 const EVENT_LABELS = [["auth_required", T`Anmeldung nötig`], ["auth_expiring", T`Sitzung läuft bald ab`], ["auth_restored", T`Anmeldung wieder in Ordnung`],
   ["auth_error", T`iCloud nicht erreichbar`], ["sync_failed", T`Sync fehlgeschlagen`], ["sync_recovered", T`Sync läuft wieder`],
   ["job_stale", T`Job lange ohne Erfolg`], ["delete_brake", T`Löschbremse ausgelöst`], ["sync_started", T`jeder Start`],
@@ -660,7 +660,7 @@ function photoJob(p, i) {
   const P = `photos.${i}`, scope = photoScope(p), whole = scope === "all";
   return jobCard("photos", i, p.name || T`Neuer Foto-Job`,
     group(T`Ziel`) +
-    fText(`${P}.name`, T`Name des Jobs`) + fText(`${P}.target`, T`Zielordner auf dem NAS`, { ph: "/volume1/icloud-harbor/Fotos" }) +
+    fText(`${P}.name`, T`Name des Jobs`) + fText(`${P}.target`, T`Zielordner auf dem NAS`, { ph: "/volume1/snugport/Fotos" }) +
     fPreset(`${P}.folder_template`, T`Ordnerstruktur`, [["{year}/{month}", T`Jahr / Monat`], ["{year}/{month}/{day}", T`Jahr / Monat / Tag`],
       ["{year}", T`Jahr`], ["{album}", "Album"], ["", T`alles in einen Ordner`]], { customLabel: T`Vorlage`, h: "{year} {month} {day} {album}" }) +
     group(T`Umfang`) +
@@ -691,7 +691,7 @@ function driveJob(j, i) {
   const D = `drive.${i}`;
   return jobCard("drive", i, j.name || T`Neuer Datei-Job`,
     group(T`Ziel`) +
-    fText(`${D}.name`, T`Name des Jobs`) + fText(`${D}.target`, T`Zielordner auf dem NAS`, { ph: "/volume1/icloud-harbor/Drive" }) +
+    fText(`${D}.name`, T`Name des Jobs`) + fText(`${D}.target`, T`Zielordner auf dem NAS`, { ph: "/volume1/snugport/Drive" }) +
     group(T`Umfang`) +
     fText(`${D}.remote_path`, T`Ordner in iCloud Drive`, { h: T`/ = alles` }) +
     fList(`${D}.ignore`, T`Nicht synchronisieren`, { ph: T`.DS_Store, *.tmp, Ordner/**`, h: T`Muster wie bei rclone --exclude, mit Komma getrennt` }) +
@@ -735,7 +735,7 @@ function globalTab() {
       channels + `<button class="b" data-add="notifications">${T`+ Kanal hinzufügen`}</button>`) +
     section(T`Überwachung`, T`Wann geprüft und gewarnt wird.`, card(
       fPreset("auth.check_interval_minutes", T`Apple-Sitzung prüfen`, INTERVALS, { number: true, customLabel: T`Abstand in Minuten` }) +
-      fNum("auth.session_lifetime_days", T`Erwartete Sitzungsdauer in Tagen`, { min: 1, h: T`Schätzwert, bis Harbor die echte Dauer gemessen hat` }) +
+      fNum("auth.session_lifetime_days", T`Erwartete Sitzungsdauer in Tagen`, { min: 1, h: T`Schätzwert, bis Snugport die echte Dauer gemessen hat` }) +
       fNum("auth.warn_days_before_expiry", T`Vorwarnung: Tage vor dem Ablauf`) +
       fNum("auth.reminder_interval_hours", T`Erinnerung alle … Stunden`, { min: 1 }) +
       fNum("stale_after_hours", T`Alarm, wenn ein Job so viele Stunden keinen Erfolg hatte`, { min: 1 }))) +

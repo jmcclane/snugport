@@ -176,7 +176,7 @@ class UiCfg(BaseModel):
     host: str = "0.0.0.0"
     port: int = 8477
     username: str = Field("admin", min_length=1)
-    password_env: str = "HARBOR_UI_PASSWORD"
+    password_env: str = "SNUGPORT_UI_PASSWORD"
     # Send the session cookie over HTTPS only. For a dashboard that is reached through an
     # HTTPS reverse proxy; with plain http://host:port a sign-in is then no longer possible.
     https_only: bool = False
@@ -186,7 +186,7 @@ class UiCfg(BaseModel):
 
 
 class Config(BaseModel):
-    data_dir: Path = Field(default_factory=lambda: Path(os.environ.get("HARBOR_DATA_DIR", "/data")))
+    data_dir: Path = Field(default_factory=lambda: Path(os.environ.get("SNUGPORT_DATA_DIR", "/data")))
     accounts: list[AccountCfg] = []
     auth: AuthCfg = AuthCfg()
     photos: list[PhotosJob] = []
@@ -238,11 +238,11 @@ def _expand(value: Any) -> Any:
 
 def parse_config(text: str, default_data_dir: Path | None = None) -> Config:
     """Parse YAML text. Without an explicit ``data_dir`` the state lives in
-    $HARBOR_DATA_DIR or, failing that, next to the configuration file."""
+    $SNUGPORT_DATA_DIR or, failing that, next to the configuration file."""
     raw = yaml.safe_load(text) or {}
     if not isinstance(raw, dict):
         raise ValueError("the configuration must be a YAML mapping")
-    if "data_dir" not in raw and not os.environ.get("HARBOR_DATA_DIR") and default_data_dir:
+    if "data_dir" not in raw and not os.environ.get("SNUGPORT_DATA_DIR") and default_data_dir:
         raw["data_dir"] = str(default_data_dir)
     return Config.model_validate(_expand(raw))
 
@@ -279,12 +279,12 @@ def form_to_text(form: dict) -> str:
     if not data:
         return STARTER
     head = "configuration (created in the dashboard)" if cfg.language == "en" else "Konfiguration (im Dashboard erzeugt)"
-    return f"# iCloud Harbor - {head}\n" + yaml.safe_dump(
+    return f"# Snugport - {head}\n" + yaml.safe_dump(
         data, sort_keys=False, allow_unicode=True, default_flow_style=False, width=100)
 
 
 STARTER = """\
-# iCloud Harbor - Konfiguration
+# Snugport - Konfiguration
 # Ein vollstaendiges Beispiel zeigt das Dashboard unter "Konfiguration".
 accounts: []
 photos: []

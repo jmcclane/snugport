@@ -27,7 +27,7 @@ def sign_in(password=PASSWORD):
     """Sign in to the dashboard. Returns the HTTP status; keeps the session cookie on success."""
     global SESSION
     req = urllib.request.Request(BASE + "/api/login", json.dumps({"username": "admin", "password": password}).encode(),
-                                 {"Content-Type": "application/json", "X-Requested-With": "harbor"})
+                                 {"Content-Type": "application/json", "X-Requested-With": "snugport"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             SESSION = r.headers["Set-Cookie"].split(";")[0]
@@ -41,7 +41,7 @@ def call(path, body=None, auth=True):
     data = None
     if body is not None:
         data = json.dumps(body).encode()
-        headers |= {"Content-Type": "application/json", "X-Requested-With": "harbor"}
+        headers |= {"Content-Type": "application/json", "X-Requested-With": "snugport"}
     try:
         with urllib.request.urlopen(urllib.request.Request(BASE + path, data, headers), timeout=30) as r:
             raw = r.read()
@@ -88,7 +88,7 @@ def phase1():
     assert sign_in() == 200
     s = status()
     assert s["accounts"] == [] and s["ui_protected"] is True
-    assert "<title>iCloud Harbor</title>" in call("/")[1]
+    assert "<title>Snugport</title>" in call("/")[1]
 
     threading.Thread(target=HTTPServer(("127.0.0.1", HOOK_PORT), Hook).serve_forever, daemon=True).start()
     config = f"""
@@ -118,7 +118,7 @@ notifications:
     assert job("fotos")["totals"]["count"] == 28 and job("drive")["totals"]["count"] == 4
     files = [f for f in SHARE.rglob("*") if f.is_file()]
     assert len(files) == 32, len(files)
-    uid = pwd.getpwnam(os.environ.get("HARBOR_E2E_USER", "icloudharbor")).pw_uid
+    uid = pwd.getpwnam(os.environ.get("SNUGPORT_E2E_USER", "snugport")).pw_uid
     assert all(f.stat().st_uid == uid for f in files), "synced files must belong to the package user"
     assert (SHARE / "Fotos/2026/01/IMG_1000.HEIC").stat().st_size == 2048
     assert status()["healthy"]

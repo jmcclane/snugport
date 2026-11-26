@@ -1,11 +1,11 @@
 #!/bin/sh
-# DSM service control for iCloud Harbor. Runs as the package user.
-PKG="icloudharbor"
+# DSM service control for Snugport. Runs as the package user.
+PKG="snugport"
 DEST="${SYNOPKG_PKGDEST:-/var/packages/${PKG}/target}"
 VAR="${SYNOPKG_PKGVAR:-/var/packages/${PKG}/var}"
-PID_FILE="${VAR}/harbor.pid"
-LOG_FILE="${VAR}/harbor.log"
-READY_FILE="${VAR}/harbor.ready"
+PID_FILE="${VAR}/snugport.pid"
+LOG_FILE="${VAR}/snugport.log"
+READY_FILE="${VAR}/snugport.ready"
 export SYNOPKG_PKGVAR="${VAR}"
 
 is_running() {
@@ -15,7 +15,7 @@ is_running() {
     kill -0 "${pid}" 2>/dev/null || return 1
     # Guard against a recycled PID after a reboot.
     if [ -r "/proc/${pid}/cmdline" ]; then
-        tr '\0' ' ' < "/proc/${pid}/cmdline" | grep -q "harbor" || return 1
+        tr '\0' ' ' < "/proc/${pid}/cmdline" | grep -q "snugport" || return 1
     fi
     return 0
 }
@@ -28,7 +28,7 @@ start() {
         mv -f "${LOG_FILE}" "${LOG_FILE}.1"
     fi
     rm -f "${READY_FILE}"
-    nohup "${DEST}/bin/harbor" serve >> "${LOG_FILE}" 2>&1 &
+    nohup "${DEST}/bin/snugport" serve >> "${LOG_FILE}" 2>&1 &
     echo "$!" > "${PID_FILE}"
     # Wait until the service says its port is open. If it dies first (e.g. port
     # in use, broken install), report the failure to DSM instead of "started".

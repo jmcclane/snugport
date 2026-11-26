@@ -2,8 +2,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from harbor.providers.base import AuthRequired, PhotoVersion, ProviderError, RemoteFile
-from harbor.sync.common import safe_join
+from snugport.providers.base import AuthRequired, PhotoVersion, ProviderError, RemoteFile
+from snugport.sync.common import safe_join
 
 
 def files(root):
@@ -101,7 +101,7 @@ def test_drive_mirror_ignore_update_and_trash(env, tmp_path):
     assert (run["stats"]["updated"], run["stats"]["trashed"]) == (1, 1)
     assert (root / "Notizen.txt").read_bytes() == b"geaendert\n"
     assert not (root / "Projekte/plan.md").exists()
-    assert any(f.startswith(".harbor-trash/") and f.endswith("Projekte/plan.md") for f in files(root))
+    assert any(f.startswith(".snugport-trash/") and f.endswith("Projekte/plan.md") for f in files(root))
     again = env.svc.run_job("drive")["stats"]
     assert (again["trashed"], again["downloaded"], again["updated"]) == (0, 0, 0)
 
@@ -235,7 +235,7 @@ def test_live_progress_is_visible_while_a_job_runs(env):
     started.wait(5)
     job = next(j for j in env.svc.status()["jobs"] if j["name"] == "fotos")
     assert job["running"] and job["progress"]["seen"] == 1
-    from harbor.service import JobBusy
+    from snugport.service import JobBusy
     with pytest.raises(JobBusy):
         env.svc.start_job("fotos")
     release.set()
@@ -245,7 +245,7 @@ def test_live_progress_is_visible_while_a_job_runs(env):
 
 
 def test_run_left_running_by_a_killed_process_is_marked_interrupted(tmp_path):
-    from harbor.state import State
+    from snugport.state import State
 
     db = tmp_path / "h.db"
     first = State(db)
@@ -298,7 +298,7 @@ def test_adjusted_only_takes_the_edit_and_falls_back_to_the_original(env, tmp_pa
 
 
 def test_photo_edited_later_is_picked_up_without_losing_the_original(env, tmp_path):
-    from harbor.providers.base import PhotoVersion
+    from snugport.providers.base import PhotoVersion
 
     env.sign_in()
     env.svc.jobs["fotos"].versions = ["adjusted"]
@@ -331,7 +331,7 @@ def test_photos_trash_mode_moves_deleted_photos_with_their_live_video(env, tmp_p
     assert (stats["trashed"], stats["deleted"]) == (2, 0)
     assert names(tmp_path / "photos/2026", "IMG_1000") == []
     # in the trash with an ending that keeps them out of a photo gallery
-    assert names(tmp_path / "photos/.harbor-trash", "IMG_1000") == ["IMG_1000.HEIC.trashed", "IMG_1000.MOV.trashed"]
+    assert names(tmp_path / "photos/.snugport-trash", "IMG_1000") == ["IMG_1000.HEIC.trashed", "IMG_1000.MOV.trashed"]
     assert env.svc.run_job("fotos")["stats"]["trashed"] == 0
 
 
@@ -346,7 +346,7 @@ def test_photos_delete_mode_removes_but_never_destroys_a_locally_changed_file(en
     assert (stats["deleted"], stats["trashed"]) == (1, 1)
     assert not (tmp_path / "photos/2026/01/IMG_1002.HEIC").exists()
     assert not changed.exists()
-    saved = list((tmp_path / "photos/.harbor-trash").rglob("IMG_1001.HEIC.trashed"))
+    saved = list((tmp_path / "photos/.snugport-trash").rglob("IMG_1001.HEIC.trashed"))
     assert len(saved) == 1 and saved[0].read_bytes() == b"edited on the NAS"
 
 
@@ -373,7 +373,7 @@ def test_drive_delete_mode(env, tmp_path):
     env.svc.run_job("drive")
     del env.provider.files["Notizen.txt"]
     assert env.svc.run_job("drive")["stats"]["deleted"] == 1
-    assert not (tmp_path / "drive/Notizen.txt").exists() and not (tmp_path / "drive/.harbor-trash").exists()
+    assert not (tmp_path / "drive/Notizen.txt").exists() and not (tmp_path / "drive/.snugport-trash").exists()
 
 
 def test_keep_mode_is_the_default_for_photos(env):
@@ -424,12 +424,12 @@ def test_account_can_pick_single_events_and_a_channel_can_narrow_them(tmp_path):
 
 
 def test_each_account_decides_what_it_reports(tmp_path):
-    from harbor.config import Config
-    from harbor.providers.fake import FakeProvider
-    from harbor.service import Service
-    from harbor.state import State
+    from snugport.config import Config
+    from snugport.providers.fake import FakeProvider
+    from snugport.service import Service
+    from snugport.state import State
     import httpx, json
-    from harbor.notify import Notifier
+    from snugport.notify import Notifier
 
     cfg = Config.model_validate({
         "data_dir": str(tmp_path / "data"),
@@ -553,7 +553,7 @@ def test_a_job_cannot_have_an_interval_and_a_time_of_day():
     import pytest
     from pydantic import ValidationError
 
-    from harbor.config import parse_config
+    from snugport.config import parse_config
 
     base = "accounts:\n  - {name: a, apple_id: b}\ndrive:\n  - {name: d, account: a, target: /tmp/d, "
     with pytest.raises(ValidationError, match="not both"):
@@ -565,9 +565,9 @@ def test_a_job_cannot_have_an_interval_and_a_time_of_day():
 def test_email_channel_sends_a_proper_message(tmp_path, monkeypatch):
     import smtplib
 
-    from harbor.config import NotifyChannel
-    from harbor.notify import Notifier
-    from harbor.state import State
+    from snugport.config import NotifyChannel
+    from snugport.notify import Notifier
+    from snugport.state import State
 
     sent = []
 
@@ -595,16 +595,16 @@ def test_email_channel_sends_a_proper_message(tmp_path, monkeypatch):
                        password="pw", to="me@example.com")
     assert Notifier([ch], State(":memory:")).send("auth_required", "Anmeldung nötig", "Bitte Code eingeben")[0].ok
     assert sent == [("connect", "smtp.example.com", 587), ("starttls",), ("login", "nas@example.com", "pw"),
-                    ("message", "[iCloud Harbor] Anmeldung nötig", "nas@example.com", "me@example.com",
+                    ("message", "[Snugport] Anmeldung nötig", "nas@example.com", "me@example.com",
                      "Bitte Code eingeben")]
 
 
 # --- several Apple accounts ------------------------------------------------------
 def test_two_accounts_sync_independently_into_their_own_folders(tmp_path):
-    from harbor.config import Config
-    from harbor.providers.fake import FakeProvider
-    from harbor.service import Service
-    from harbor.state import State
+    from snugport.config import Config
+    from snugport.providers.fake import FakeProvider
+    from snugport.service import Service
+    from snugport.state import State
 
     cfg = Config.model_validate({
         "data_dir": str(tmp_path / "data"),
@@ -636,7 +636,7 @@ def test_two_accounts_sync_independently_into_their_own_folders(tmp_path):
 # --- drive: changes in iCloud replace the local copy ----------------------------
 def test_changed_drive_file_replaces_local_copy_even_with_same_size_and_time(env, tmp_path):
     """Apple's change tag catches an edit that keeps size and timestamp."""
-    from harbor.providers.base import RemoteFile
+    from snugport.providers.base import RemoteFile
 
     env.sign_in()
     stamp = datetime(2026, 6, 1, tzinfo=timezone.utc)
@@ -652,7 +652,7 @@ def test_changed_drive_file_replaces_local_copy_even_with_same_size_and_time(env
 
 
 def test_state_recorded_before_change_tags_is_upgraded_not_redownloaded(env, tmp_path):
-    from harbor.providers.base import RemoteFile
+    from snugport.providers.base import RemoteFile
 
     env.sign_in()
     stamp = datetime(2026, 6, 1, tzinfo=timezone.utc)
@@ -675,7 +675,7 @@ def test_locally_edited_drive_file_is_saved_before_icloud_replaces_it(env, tmp_p
     stats = env.svc.run_job("drive")["stats"]
     assert (stats["updated"], stats["trashed"]) == (1, 1)
     assert local.read_bytes() == b"in iCloud bearbeitet\n"
-    saved = list((tmp_path / "drive/.harbor-trash").rglob("Notizen.txt"))
+    saved = list((tmp_path / "drive/.snugport-trash").rglob("Notizen.txt"))
     assert len(saved) == 1 and saved[0].read_bytes() == b"auf dem NAS bearbeitet"
     assert env.state.item("drive", "Notizen.txt")["size"] == 21
 
@@ -760,8 +760,8 @@ def test_rclone_folder_is_taken_over_and_differing_files_are_kept_in_the_trash(e
     stats = env.svc.run_job("drive")["stats"]
     assert (stats["adopted"], stats["downloaded"], stats["trashed"]) == (1, 3, 1)
     assert (root / "Dokumente/Steuer/2025.pdf").read_bytes() == b"%PDF-demo-tax-2025"
-    assert [f.read_bytes() for f in (root / ".harbor-trash").rglob("2025.pdf")] == [b"half a transfer"]
-    assert (root / "nur-lokal.txt").exists()  # files Harbor never tracked are left alone
+    assert [f.read_bytes() for f in (root / ".snugport-trash").rglob("2025.pdf")] == [b"half a transfer"]
+    assert (root / "nur-lokal.txt").exists()  # files Snugport never tracked are left alone
     env.svc.jobs["drive"].on_remote_delete = "delete"
     env.svc.run_job("drive")
     assert (root / "nur-lokal.txt").exists()
@@ -974,7 +974,7 @@ def test_live_video_of_a_still_with_size_suffix_is_recognised(env, tmp_path):
 
 
 def test_plan_examples_are_a_sample_over_the_whole_run():
-    from harbor.sync.common import PLAN_EXAMPLES, new_stats, note_plan
+    from snugport.sync.common import PLAN_EXAMPLES, new_stats, note_plan
 
     stats = new_stats()
     for i in range(5000):
@@ -1002,9 +1002,9 @@ def test_automatic_runs_can_be_held_and_manual_runs_still_work(env, tmp_path):
 
 
 def test_hold_survives_a_restart(tmp_path):
-    from harbor.config import Config
-    from harbor.service import Service
-    from harbor.state import State
+    from snugport.config import Config
+    from snugport.service import Service
+    from snugport.state import State
 
     cfg = Config.model_validate({"data_dir": str(tmp_path), "accounts": [{"name": "a", "apple_id": "a@b", "provider": "fake"}]})
     first = Service(cfg, State(tmp_path / "h.db"))
@@ -1017,7 +1017,7 @@ def test_hold_survives_a_restart(tmp_path):
 def test_status_says_whether_a_running_or_waiting_job_is_a_test_run(env):
     import threading
 
-    from harbor.service import JobBusy
+    from snugport.service import JobBusy
 
     env.sign_in()
     reached, release = threading.Event(), threading.Event()
@@ -1072,7 +1072,7 @@ def test_size_in_the_name_does_not_excuse_a_completely_different_file(env, tmp_p
 #     "Webservice not available: ckdatabasews" until the user signed in again ---
 def _restart(env):
     """A new process: same database and session on disk, nothing loaded in memory yet."""
-    from harbor.service import Service
+    from snugport.service import Service
 
     env.provider.loaded = False
     env.svc = Service(env.cfg, env.state, {"ben": env.provider}, env.notifier, env.clock)
@@ -1125,7 +1125,7 @@ def test_session_really_gone_after_a_restart_is_reported_as_such(env):
 
 # --- a run of hundreds of GB: throttling and sessions that drop -------------------
 def test_throttling_ends_the_run_at_once_and_the_next_run_continues(env, tmp_path):
-    from harbor.providers.base import Throttled
+    from snugport.providers.base import Throttled
 
     env.sign_in()
     original, calls = env.provider.download_photo, []
@@ -1213,7 +1213,7 @@ def test_one_visible_file_per_photo_and_nothing_is_lost(env, tmp_path):
 
 
 def test_photo_edited_later_swaps_places_in_the_same_folder(env, tmp_path):
-    from harbor.providers.base import PhotoVersion
+    from snugport.providers.base import PhotoVersion
 
     env.sign_in()
     main = _browse(env, tmp_path)
@@ -1239,11 +1239,11 @@ def test_trashed_photos_do_not_show_up_in_the_gallery(env, tmp_path):
     stats = env.svc.run_job("fotos")["stats"]
     assert stats["trashed"] == 2
     assert not list((main / "2026").rglob("IMG_1002*"))
-    trashed = _names(main / ".harbor-trash")
+    trashed = _names(main / ".snugport-trash")
     # Synology indexes dot-folders too, so trashed files carry an ending it ignores -
     # and the edit and its original keep distinct names
     assert [n.split("/", 1)[1] for n in trashed] == ["2026/01/IMG_1002.HEIC.original.trashed", "2026/01/IMG_1002.HEIC.trashed"]
-    sizes = sorted((main / ".harbor-trash" / n).stat().st_size for n in trashed)
+    sizes = sorted((main / ".snugport-trash" / n).stat().st_size for n in trashed)
     assert sizes == [1500, 2050]  # both versions are really there, none overwrote the other
 
 
@@ -1252,11 +1252,11 @@ def test_drive_trash_keeps_plain_names(env, tmp_path):
     env.svc.run_job("drive")
     del env.provider.files["Notizen.txt"]
     env.svc.run_job("drive")
-    assert [f.name for f in (tmp_path / "drive/.harbor-trash").rglob("*") if f.is_file()] == ["Notizen.txt"]
+    assert [f.name for f in (tmp_path / "drive/.snugport-trash").rglob("*") if f.is_file()] == ["Notizen.txt"]
 
 
 def test_trash_never_overwrites_what_it_already_holds(env, tmp_path):
-    from harbor.sync.common import remove_gone, new_stats
+    from snugport.sync.common import remove_gone, new_stats
 
     env.sign_in()
     job = env.svc.jobs["drive"]
@@ -1266,14 +1266,14 @@ def test_trash_never_overwrites_what_it_already_holds(env, tmp_path):
     for content in (b"first", b"second"):
         (root / "a/x.txt").write_bytes(content)
         remove_gone(job, env.state, {"a/x.txt": {"path": "a/x.txt", "size": -1}}, stats, dry_run=False)
-    kept = sorted(f.read_bytes() for f in (root / ".harbor-trash").rglob("*") if f.is_file())
+    kept = sorted(f.read_bytes() for f in (root / ".snugport-trash").rglob("*") if f.is_file())
     assert kept == [b"first", b"second"]
 
 
 # --- found on the real NAS: several Live Photos all called "lp_image" got unrelated suffixes
 #     for still and video (lp_image_97c79d.HEIC / lp_image_0e54bf.MOV) ---
 def test_same_named_live_photos_keep_still_and_video_together(env, tmp_path):
-    from harbor.providers.base import PhotoVersion
+    from snugport.providers.base import PhotoVersion
 
     env.sign_in()
     main = _browse(env, tmp_path)
@@ -1300,8 +1300,8 @@ def test_same_named_live_photos_keep_still_and_video_together(env, tmp_path):
 
 def test_one_visible_file_layout_survives_a_lost_database(env, tmp_path):
     """Reinstalling the package must not turn every existing file into a duplicate."""
-    from harbor.service import Service
-    from harbor.state import State
+    from snugport.service import Service
+    from snugport.state import State
 
     env.sign_in()
     main = _browse(env, tmp_path)
@@ -1365,7 +1365,7 @@ def test_originals_option_switched_on_later_adds_only_the_missing_originals(tmp_
 # --- edited Live Photos: iCloud keeps a second Live video that belongs to the edit ---
 def _edited_live(env, with_video=True):
     """Make IMG_1000 (a Live Photo, original video 4096 bytes) an edited one."""
-    from harbor.providers.base import PhotoVersion
+    from snugport.providers.base import PhotoVersion
 
     photo = env.provider.photos[0]
     photo.extra["adjusted"] = PhotoVersion("IMG_1000.HEIC", 1500, "adj-0")
@@ -1433,7 +1433,7 @@ def test_its_original_video_is_kept_hidden_when_originals_are_wanted(tmp_path):
 # --- same name (measured on DSM 7.4.1) - unless that cache entry is gone, or the file is newer.
 def _swap(tmp_path, cache_removable=True, monkeypatch=None):
     from datetime import datetime, timezone
-    from harbor.sync import common
+    from snugport.sync import common
 
     dest = tmp_path / "2026/11/IMG_1.MOV"
     cache = dest.parent / "@eaDir" / dest.name
@@ -1504,7 +1504,7 @@ def test_addresses_that_stay_lapsed_end_the_run_after_two_new_listings(env):
 def test_a_failed_run_is_written_to_the_service_log(env, caplog):
     env.sign_in()
     env.provider.fail_downloads = True
-    with caplog.at_level("ERROR", logger="harbor.service"):
+    with caplog.at_level("ERROR", logger="snugport.service"):
         env.svc.run_job("fotos")
     text = caplog.text
     assert "job fotos ended as failed" in text and "Downloads in Folge fehlgeschlagen" in text
@@ -1512,7 +1512,7 @@ def test_a_failed_run_is_written_to_the_service_log(env, caplog):
 
 
 def test_push_texts_are_short(env):
-    from harbor.service import _fmt_duration, _summary
+    from snugport.service import _fmt_duration, _summary
 
     assert _summary({"downloaded": 10288, "bytes": 84.2 * 1024 ** 3, "seconds": 11520, "skipped": 80273}) == \
         "10.288 neu · 84.2 GB · 3 h 12 min"
@@ -1535,7 +1535,7 @@ def test_failure_push_does_not_carry_a_whole_page(env):
 
 
 def test_short_error_keeps_plain_text_and_strips_pages():
-    from harbor.providers.base import short_error
+    from snugport.providers.base import short_error
 
     assert short_error("421 Invalid global session") == "421 Invalid global session"
     page = "PyiCloudAPIResponseException: <!DOCTYPE html><html><head><style>b{}</style><script>var a=1</script>" \
@@ -1774,9 +1774,9 @@ def test_a_run_knows_how_many_assets_it_is_about_to_look_at(env, tmp_path):
 def test_an_archive_from_an_earlier_version_opens_and_gets_the_date_column(tmp_path):
     import sqlite3
 
-    from harbor.state import State
+    from snugport.state import State
 
-    path = tmp_path / "harbor.db"
+    path = tmp_path / "snugport.db"
     db = sqlite3.connect(path)
     db.execute("CREATE TABLE items (job TEXT NOT NULL, key TEXT NOT NULL, etag TEXT NOT NULL, path TEXT NOT NULL,"
                " size INTEGER NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (job, key))")
@@ -1854,7 +1854,7 @@ def test_deletions_in_icloud_are_followed_on_full_runs_only(tmp_path):
     env.clock.advance(days=6)
     full = env.svc.run_job("fotos")["stats"]
     assert full["full"] and full["trashed"] == 1 and not old.exists()
-    assert names(tmp_path / "photos/.harbor-trash", "IMG_1001") == ["IMG_1001.HEIC.trashed"]
+    assert names(tmp_path / "photos/.snugport-trash", "IMG_1001") == ["IMG_1001.HEIC.trashed"]
 
 
 def test_the_delete_guard_also_holds_on_the_full_run_of_a_short_job(tmp_path):

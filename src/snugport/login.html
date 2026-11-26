@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>iCloud Harbor – Anmelden</title>
+<title>Snugport – Anmelden</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f6feb'/%3E%3Cpath d='M16 6a3 3 0 0 1 1.2 5.75V14h3.3v2.4h-3.3v7.4a6.6 6.6 0 0 0 5.1-4.7l-1.9.5 2.9-4.6 2.5 4.8-1.6-.4A9.2 9.2 0 0 1 16 26.6a9.2 9.2 0 0 1-8.2-7.2l-1.6.4 2.5-4.8 2.9 4.6-1.9-.5a6.6 6.6 0 0 0 5.1 4.7v-7.4h-3.3V14h3.3v-2.25A3 3 0 0 1 16 6zm0 1.9a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 :root { color-scheme: light dark; --bg: #f2f2f7; --card: #fff; --text: #000; --muted: #6e6e73; --fill: rgba(120, 120, 128, .12);
@@ -29,7 +29,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb
 </head>
 <body>
 <form id="f">
-  <h1>iCloud Harbor</h1>
+  <h1>Snugport</h1>
   <p>Anmelden, um das Dashboard zu öffnen.</p>
   <input type="text" id="user" placeholder="Benutzername" aria-label="Benutzername" autocomplete="username" autocapitalize="none" spellcheck="false" required>
   <input type="password" id="pass" placeholder="Passwort" aria-label="Passwort" autocomplete="current-password" required>
@@ -57,7 +57,7 @@ $("f").addEventListener("submit", async ev => {
   ev.preventDefault();
   $("go").disabled = true; $("err").textContent = "";
   try {
-    const res = await fetch("/api/login", { method: "POST", headers: {"Content-Type": "application/json", "X-Requested-With": "harbor"},
+    const res = await fetch("/api/login", { method: "POST", headers: {"Content-Type": "application/json", "X-Requested-With": "snugport"},
       body: JSON.stringify({ username: $("user").value, password: $("pass").value, remember: $("keep").checked }) });
     if (res.ok) { location.href = "/"; return; }
     const data = await res.json().catch(() => ({}));

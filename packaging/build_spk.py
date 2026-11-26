@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build the Synology DSM 7.2+ packages into dist/:
 
-    icloudharbor-<version>-x86_64.spk    Intel/AMD models
-    icloudharbor-<version>-aarch64.spk   64-bit ARM models
-    icloudharbor-<version>-noarch.spk    both runtimes; fallback for models whose
+    snugport-<version>-x86_64.spk    Intel/AMD models
+    snugport-<version>-aarch64.spk   64-bit ARM models
+    snugport-<version>-noarch.spk    both runtimes; fallback for models whose
                                          platform name is missing from the lists below
 
 Each package is self-contained: it bundles a standalone CPython plus all
@@ -32,10 +32,10 @@ CACHE = ROOT / ".cache"
 BUILD = ROOT / "build" / "spk"
 DIST = ROOT / "dist"
 
-PACKAGE = "icloudharbor"
+PACKAGE = "snugport"
 PORT = 8477
 OS_MIN_VER = "7.2-64570"
-BUILD_NUMBER = 43
+BUILD_NUMBER = 44
 
 # Standalone CPython from https://github.com/astral-sh/python-build-standalone
 PY_RELEASE = "20261026"
@@ -163,7 +163,7 @@ def make_icons(target: Path, spk_root: Path) -> None:
     images = target / "ui" / "images"
     images.mkdir(parents=True)
     for size in (16, 24, 32, 48, 64, 72, 256):
-        img.resize((size, size), Image.LANCZOS).save(images / f"harbor-{size}.png")
+        img.resize((size, size), Image.LANCZOS).save(images / f"snugport-{size}.png")
     img.resize((64, 64), Image.LANCZOS).save(spk_root / "PACKAGE_ICON.PNG")
     img.resize((256, 256), Image.LANCZOS).save(spk_root / "PACKAGE_ICON_256.PNG")
 
@@ -180,19 +180,19 @@ def info_file(version: str, size: int, package_tgz: Path, arch_value: str) -> st
         "package": PACKAGE,
         "version": f"{version}-{BUILD_NUMBER}",
         "os_min_ver": OS_MIN_VER,
-        "displayname": "iCloud Harbor",
+        "displayname": "Snugport",
         "description": "Syncs iCloud Photos and iCloud Drive to this NAS. Watches the Apple sign-in, warns before "
                        "it expires and notifies you when a new verification code is needed.",
         "description_ger": "Synchronisiert iCloud Fotos und iCloud Drive auf dieses NAS. Überwacht die "
                            "Apple-Anmeldung, warnt vor dem Ablauf und benachrichtigt, sobald ein neuer "
                            "Bestätigungscode nötig ist.",
         "arch": arch_value,
-        "maintainer": "iCloud Harbor",
+        "maintainer": "Snugport",
         "ctl_stop": "yes",
         "beta": "yes",
         "silent_upgrade": "yes",
         "dsmuidir": "ui",
-        "dsmappname": "com.icloudharbor.app",
+        "dsmappname": "com.snugport.app",
         "adminprotocol": "http",
         "adminport": str(PORT),
         "adminurl": "/",
@@ -212,10 +212,10 @@ def build(variant: str) -> Path:
     target.mkdir(parents=True)
     spk_root.mkdir()
 
-    shutil.copytree(ROOT / "src" / "harbor", target / "app" / "harbor",
+    shutil.copytree(ROOT / "src" / "snugport", target / "app" / "snugport",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     shutil.copytree(PKG / "bin", target / "bin")
-    (target / "bin" / "harbor").chmod(0o755)
+    (target / "bin" / "snugport").chmod(0o755)
     make_icons(target, spk_root)
     for name in ("config", f"{PACKAGE}.sc"):
         shutil.copy(PKG / "ui" / name, target / "ui" / name)

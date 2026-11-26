@@ -1,4 +1,4 @@
-# iCloud Harbor - example configuration
+# Snugport - example configuration
 # Values of the form ${NAME} are read from environment variables.
 
 accounts:
@@ -24,7 +24,7 @@ auth:
 photos:
   - name: photos
     account: john
-    target: /volume1/icloud-harbor/Photos
+    target: /volume1/snugport/Photos
     folder_template: "{year}/{month}"   # also {day} and {album}
     # interval_minutes: 60         # a schedule for this job alone
     # daily_at: "04:15"            # ... or its own time of day (not both)
@@ -39,7 +39,7 @@ photos:
     # versions: [adjusted, original]               # + originals of edited items
     # versions: [adjusted, original, alternative]  # + RAW twins
     # one_visible_file: false      # special case: original and edit side by side as with icloudpd
-    # on_remote_delete: keep       # keep = archive, trash = into .harbor-trash, delete = delete
+    # on_remote_delete: keep       # keep = archive, trash = into .snugport-trash, delete = delete
     #                              # (not with albums; with recent only on the full reconciliation)
     # recent: 500                  # only the N most recently added (not together with albums)
     # full_every_days: 7           # with recent: still go through the whole library every N days
@@ -49,10 +49,10 @@ photos:
 drive:
   - name: drive
     account: john
-    target: /volume1/icloud-harbor/Drive
+    target: /volume1/snugport/Drive
     remote_path: /                 # subfolder in iCloud Drive
     ignore: [".DS_Store", "*.tmp"]   # patterns as for rclone --exclude, e.g. "Shared/**"
-    on_remote_delete: trash        # keep = leave in place, trash = into .harbor-trash, delete = delete
+    on_remote_delete: trash        # keep = leave in place, trash = into .snugport-trash, delete = delete
     max_delete_percent: 10         # delete guard
     max_delete_count: 50
 

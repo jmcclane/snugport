@@ -1,4 +1,4 @@
-"""Provider interface: everything the rest of Harbor needs from iCloud.
+"""Provider interface: everything the rest of Snugport needs from iCloud.
 
 All methods are blocking; the service calls them in worker threads.
 """

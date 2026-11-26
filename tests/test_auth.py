@@ -1,6 +1,6 @@
 import pytest
 
-from harbor.providers.base import LoginFailed
+from snugport.providers.base import LoginFailed
 
 
 def test_first_check_without_session_alerts_once(env):
@@ -55,7 +55,7 @@ def test_no_automatic_login_retries_while_waiting_for_code(env):
 
 def test_no_login_retries_when_apple_forgets_the_pending_challenge(env):
     """Real iCloud reports a half-finished login simply as 'signed out'."""
-    from harbor.providers.base import AuthStatus
+    from snugport.providers.base import AuthStatus
 
     env.sign_in()
     env.provider.expire()
@@ -164,7 +164,7 @@ def test_silent_renewal_with_password_when_device_trust_is_still_valid(env):
 def test_dashboard_action_does_not_hang_while_a_job_uses_the_account(env):
     import threading
 
-    from harbor.providers.base import AccountBusy
+    from snugport.providers.base import AccountBusy
 
     env.sign_in()
     env.auth.busy_timeout = 0.05
@@ -189,7 +189,7 @@ def test_dashboard_action_does_not_hang_while_a_job_uses_the_account(env):
 
 
 def test_reason_for_a_rejected_session_is_shown(env):
-    from harbor.providers.base import AuthStatus
+    from snugport.providers.base import AuthStatus
 
     env.sign_in()
     env.auth._password = None
@@ -201,7 +201,7 @@ def test_reason_for_a_rejected_session_is_shown(env):
 
 def test_a_failed_sign_in_stays_visible_until_one_works(env):
     """The dashboard shows the answer to a click for seconds; what Apple said must not be gone after that."""
-    from harbor.providers.base import ProviderError
+    from snugport.providers.base import ProviderError
 
     def apple_says_no(password, fresh=False):
         raise ProviderError("PyiCloudAPIResponseException: <html><body><h1>Service Unavailable</h1>" + "x " * 4000 + "</body></html>")
@@ -231,5 +231,5 @@ def test_a_failed_sign_in_stays_visible_until_one_works(env):
 def test_a_mistyped_code_is_not_kept_as_a_sign_in_error(env):
     env.auth.login("demo")
     with pytest.raises(LoginFailed):
-        env.auth.submit_2fa("12")  # Harbor's own check, Apple was not asked
+        env.auth.submit_2fa("12")  # Snugport's own check, Apple was not asked
     assert env.auth.snapshot()["login_error"] == ""

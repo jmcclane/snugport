@@ -1,4 +1,4 @@
-"""Command line: harbor serve | check | run | login | notify-test | set-ui-password | selftest."""
+"""Command line: snugport serve | check | run | login | notify-test | set-ui-password | selftest."""
 
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from .runtime import Runtime
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="harbor", description="iCloud Photos + Drive sync for NAS")
-    p.add_argument("-c", "--config", default=os.environ.get("HARBOR_CONFIG", "/config/config.yaml"))
+    p = argparse.ArgumentParser(prog="snugport", description="iCloud Photos + Drive sync for NAS")
+    p.add_argument("-c", "--config", default=os.environ.get("SNUGPORT_CONFIG", "/config/config.yaml"))
     p.add_argument("-v", "--verbose", action="store_true")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("serve", help="run scheduler and dashboard")
@@ -51,8 +51,8 @@ def main(argv: list[str] | None = None) -> int:
         from .web import create_app
 
         if not rt.ui_password_set():
-            logging.getLogger("harbor").warning("The dashboard has no password. Run 'harbor set-ui-password'.")
-        ready = cfg.data_dir / "harbor.ready"  # tells the service script that the port is really open
+            logging.getLogger("snugport").warning("The dashboard has no password. Run 'snugport set-ui-password'.")
+        ready = cfg.data_dir / "snugport.ready"  # tells the service script that the port is really open
         ready.unlink(missing_ok=True)
 
         class Server(uvicorn.Server):
@@ -95,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Status: {state}")
             return 0 if m.usable else 2
         if args.cmd == "notify-test":
-            for d in svc.notifier.send("test", tr("Testnachricht"), tr("iCloud Harbor kann Benachrichtigungen senden.")):
+            for d in svc.notifier.send("test", tr("Testnachricht"), tr("Snugport kann Benachrichtigungen senden.")):
                 print(f"{d.channel}: {'ok' if d.ok else tr('FEHLER') + ' ' + d.error}")
             return 0
     except (ProviderError, KeyError) as exc:

@@ -1,13 +1,15 @@
-# iCloud Harbor
+# Snugport
+
+iCloud Fotos und Drive für dein Synology-NAS.
 
 [English](README.md) | **Deutsch**
 
-[![Tests](https://github.com/jmcclane/icloud_harbor/actions/workflows/tests.yml/badge.svg)](https://github.com/jmcclane/icloud_harbor/actions/workflows/tests.yml)
+[![Tests](https://github.com/jmcclane/snugport/actions/workflows/tests.yml/badge.svg)](https://github.com/jmcclane/snugport/actions/workflows/tests.yml)
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
 
-iCloud Harbor lädt **iCloud Fotos** und **iCloud Drive** auf ein Synology-NAS. Es läuft als
-natives **DSM‑7.2+-Paket**, ohne Docker. Der Schwerpunkt liegt auf der Apple-Anmeldung: Harbor
+Snugport lädt **iCloud Fotos** und **iCloud Drive** auf ein Synology-NAS. Es läuft als
+natives **DSM‑7.2+-Paket**, ohne Docker. Der Schwerpunkt liegt auf der Apple-Anmeldung: Snugport
 prüft die Sitzung laufend, warnt vor dem Ablauf, meldet sofort, wenn ein neuer Bestätigungscode
 nötig ist, und zeigt alles in einem Dashboard.
 
@@ -20,7 +22,7 @@ nötig ist, und zeigt alles in einem Dashboard.
 ## Funktionen
 
 - **Fotos:** Fotos, Videos und Live-Photo-Videos, sortiert in Ordner nach `Jahr/Monat`.
-  Standardmäßig speichert Harbor, was die Fotos-App zeigt: die bearbeitete Fassung, falls es
+  Standardmäßig speichert Snugport, was die Fotos-App zeigt: die bearbeitete Fassung, falls es
   eine gibt, sonst das Original. Das unveränderte Original bearbeiteter Aufnahmen und die
   RAW-Datei eines RAW+JPEG-Paars lassen sich zusätzlich aufbewahren (`versions`).
 - **Galerie-freundliche Ablage** (`one_visible_file`): eine sichtbare Datei pro Foto oder Video,
@@ -29,7 +31,7 @@ nötig ist, und zeigt alles in einem Dashboard.
   Photos tragen passende Kennungen, damit eine Galerie sie als einen Eintrag zeigen kann.
 - **Drive** als Download-Spiegel, einschließlich App-Ordnern wie Pages.
 - **Löschungen sind wählbar** pro Job (`on_remote_delete`): `keep` (bleibt auf dem NAS; Standard
-  bei Fotos), `trash` (wandert nach `.harbor-trash/`; Standard bei Drive) oder `delete`. Eine
+  bei Fotos), `trash` (wandert nach `.snugport-trash/`; Standard bei Drive) oder `delete`. Eine
   **Löschbremse** stoppt Läufe, die auffällig viel entfernen würden. Ein Foto-Job mit kurzen
   Läufen vollzieht Löschungen nur bei seinen vollständigen Abgleichen nach.
 - **Auf dem NAS gelöscht bleibt gelöscht:** Ein von Hand aus dem Ordner entferntes Foto wird
@@ -46,7 +48,7 @@ nötig ist, und zeigt alles in einem Dashboard.
 - **Bestehende Ordner lassen sich übernehmen:** Vorhandene Dateien, etwa aus icloudpd oder
   rclone, werden an Name, Ordner und Größe erkannt und nicht neu geladen.
 - **Sitzungsüberwachung:** stündliche Prüfung ohne Anmeldeversuch, Vorwarnung Tage vor dem
-  erwarteten Ablauf, Sofortmeldung beim Ablauf, tägliche Erinnerung, Entwarnung. Harbor misst,
+  erwarteten Ablauf, Sofortmeldung beim Ablauf, tägliche Erinnerung, Entwarnung. Snugport misst,
   wie lange Sitzungen tatsächlich halten, und nutzt das für die nächste Vorwarnung.
 - **Benachrichtigungen** per E-Mail, DSM, ntfy, Telegram, Pushover, Discord oder Webhook: immer
   bei Problemen, auf Wunsch auch bei jedem Start und bei jedem erfolgreichen Lauf mit Zahlen.
@@ -68,7 +70,7 @@ nötig ist, und zeigt alles in einem Dashboard.
 - Konten mit **Erweitertem Datenschutz** (Advanced Data Protection) werden nicht unterstützt.
 - Zwei-Faktor-Anmeldung nur per SMS und Sicherheitsschlüssel werden im Dashboard nicht
   unterstützt.
-- Harbor nutzt über [pyicloud](https://github.com/timlaing/pyicloud) dieselbe inoffizielle
+- Snugport nutzt über [pyicloud](https://github.com/timlaing/pyicloud) dieselbe inoffizielle
   Web-Schnittstelle wie icloud.com. Apple kann sie jederzeit ändern.
 
 ## Installation auf dem NAS
@@ -88,7 +90,7 @@ Die Demo nutzt ein simuliertes iCloud-Konto und braucht keine Apple-ID. Umgebung
 [Entwicklung](#entwicklung) einrichten, dann starten:
 
 ```bash
-.venv/bin/python -m harbor -c demo/config.yaml serve
+.venv/bin/python -m snugport -c demo/config.yaml serve
 ```
 
 `http://localhost:8477` öffnen. Das Passwort des Demo-Kontos ist `demo`, der Bestätigungscode
@@ -141,4 +143,4 @@ alles, was ein echtes Apple-Konto braucht.
 
 ## Lizenz und Abgrenzung
 
-[MIT](LICENSE). iCloud Harbor ist nicht mit Apple oder Synology verbunden.
+[MIT](LICENSE). Snugport ist nicht mit Apple oder Synology verbunden.

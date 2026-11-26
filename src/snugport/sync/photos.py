@@ -17,7 +17,7 @@ from ..state import State, iso
 from .common import (HIDDEN, MAX_RELISTS, Cancelled, FailureTracker, check_delete_brake, fetch, forget_synology_cache,
                      new_stats, note_plan, prune_empty, remove_gone, safe_join)
 
-log = logging.getLogger("harbor.sync")
+log = logging.getLogger("snugport.sync")
 
 _BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 

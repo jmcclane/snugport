@@ -16,8 +16,8 @@ from pyicloud.services.drive import DriveNode, DriveService
 from pyicloud.services.photos import PhotoAlbum, PhotoAsset, PhotoLibrary, PhotosService
 from pyicloud.services.photos.models import PhotoResource
 
-from harbor.providers.base import AuthRequired, LoginFailed, ProviderError
-from harbor.providers.pyicloud_provider import PyiCloudProvider
+from snugport.providers.base import AuthRequired, LoginFailed, ProviderError
+from snugport.providers.pyicloud_provider import PyiCloudProvider
 
 
 @pytest.fixture(autouse=True)
@@ -403,7 +403,7 @@ def test_edited_version_is_read_from_the_asset_record(provider, api):
 
 def test_download_of_edited_and_raw_versions(provider, api, tmp_path):
     api.session.get.side_effect = lambda url, stream=False, timeout=None, headers=None: FakeResponse(url.encode())
-    from harbor.providers.base import RemotePhoto
+    from snugport.providers.base import RemotePhoto
 
     a = _asset("E", "IMG_9.HEIC")
     _edit(a)
@@ -515,7 +515,7 @@ def test_throttling_backs_off_then_continues(provider, tmp_path, signal):
 
 
 def test_persistent_throttling_ends_with_a_clear_signal(provider, tmp_path):
-    from harbor.providers.base import Throttled
+    from snugport.providers.base import Throttled
 
     flow = Flow(provider, *[Part(status=503)] * 4)
     with pytest.raises(Throttled, match="drosselt"):

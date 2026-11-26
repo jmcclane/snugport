@@ -127,7 +127,7 @@
 "alle 12 Stunden": "every 12 hours",
 "täglich": "daily",
 "auf dem NAS behalten": "keep on the NAS",
-"in den Papierkorb (.harbor-trash) verschieben": "move to the trash (.harbor-trash)",
+"in den Papierkorb (.snugport-trash) verschieben": "move to the trash (.snugport-trash)",
 "auf dem NAS löschen": "delete on the NAS",
 "Anmeldung nötig": "Sign-in needed",
 "Sitzung läuft bald ab": "Session expires soon",
@@ -245,7 +245,7 @@
 "Wann geprüft und gewarnt wird.": "When to check and warn.",
 "Apple-Sitzung prüfen": "Check the Apple session",
 "Erwartete Sitzungsdauer in Tagen": "Expected session lifetime in days",
-"Schätzwert, bis Harbor die echte Dauer gemessen hat": "An estimate until Harbor has measured the real lifetime",
+"Schätzwert, bis Snugport die echte Dauer gemessen hat": "An estimate until Snugport has measured the real lifetime",
 "Vorwarnung: Tage vor dem Ablauf": "Early warning: days before expiry",
 "Erinnerung alle … Stunden": "Reminder every … hours",
 "Alarm, wenn ein Job so viele Stunden keinen Erfolg hatte": "Alert when a job has had no success for this many hours",
@@ -342,7 +342,7 @@
 "Neues Passwort wiederholen": "Repeat new password",
 "Ändern": "Change",
 "Keine Verbindung zum Dienst.": "No connection to the service.",
-"iCloud Harbor – Anmelden": "iCloud Harbor – Sign in",
+"Snugport – Anmelden": "Snugport – Sign in",
 "Anmelden, um das Dashboard zu öffnen.": "Sign in to open the dashboard.",
 "Angemeldet bleiben": "Keep me signed in"
 }

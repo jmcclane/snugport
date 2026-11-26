@@ -53,11 +53,11 @@ def image(arch: str) -> Path:
 def seed_iso() -> Path:
     key = VM / "id_ed25519"
     if not key.exists():
-        sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key), "-C", "harbor-vm-test")
+        sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key), "-C", "snugport-vm-test")
     seed = VM / "seed"
     shutil.rmtree(seed, ignore_errors=True)
     seed.mkdir()
-    (seed / "meta-data").write_text("instance-id: harbor-test\nlocal-hostname: dsmsim\n")
+    (seed / "meta-data").write_text("instance-id: snugport-test\nlocal-hostname: dsmsim\n")
     (seed / "user-data").write_text(
         "#cloud-config\nusers:\n  - name: tester\n    sudo: ALL=(ALL) NOPASSWD:ALL\n    shell: /bin/bash\n"
         f"    ssh_authorized_keys:\n      - {key.with_suffix('.pub').read_text().strip()}\n")
@@ -91,7 +91,7 @@ def stop(arch: str) -> None:
 
 
 def main(arch: str, variant: str | None = None) -> int:
-    spks = sorted((ROOT / "dist").glob(f"icloudharbor-*-{variant or arch}.spk"))
+    spks = sorted((ROOT / "dist").glob(f"snugport-*-{variant or arch}.spk"))
     if not spks:
         raise SystemExit("build the package first: .venv/bin/python packaging/build_spk.py")
     base, iso = image(arch), seed_iso()

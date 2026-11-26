@@ -2,16 +2,16 @@
     "data-share": {
         "shares": [
             {
-                "name": "icloud-harbor",
+                "name": "snugport",
                 "permission": {
                     "rw": [
-                        "icloudharbor"
+                        "snugport"
                     ]
                 }
             }
         ]
     },
     "port-config": {
-        "protocol-file": "ui/icloudharbor.sc"
+        "protocol-file": "ui/snugport.sc"
     }
 }

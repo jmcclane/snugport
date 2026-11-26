@@ -10,7 +10,7 @@ from typing import Callable
 from ..i18n import tr
 from ..providers.base import ProviderError, StaleLinks
 
-TRASH = ".harbor-trash"
+TRASH = ".snugport-trash"
 # Ending for files a photo gallery must not show. Verified on DSM 7.4: Synology indexes
 # IMG_1.HEIC, IMG_1.DNG and even dot-folders, but not IMG_1.HEIC.original.
 HIDDEN = ".original"
@@ -74,7 +74,7 @@ def remove_gone(job, state, gone: dict[str, dict], stats: dict, dry_run: bool) -
     """Apply ``on_remote_delete`` to items (state key -> state row) that iCloud no longer has.
 
     keep:   the file stays, only the bookkeeping entry goes.
-    trash:  moved to <target>/.harbor-trash/<run>/.
+    trash:  moved to <target>/.snugport-trash/<run>/.
     delete: removed - unless it was changed locally since the download; a
             changed file is never destroyed, it goes to the trash instead.
     """

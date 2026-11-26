@@ -9,12 +9,12 @@
 set -u
 SPK="$1"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PKG="icloudharbor"
+PKG="snugport"
 BASE="/var/packages/${PKG}"
 PW='Test-Passwort 1!'
-SHARE="/volume1/icloud-harbor"
+SHARE="/volume1/snugport"
 
-fail() { echo "FAIL: $*"; echo "--- harbor.log"; tail -n 30 "${BASE}/var/harbor.log" 2>/dev/null; exit 1; }
+fail() { echo "FAIL: $*"; echo "--- snugport.log"; tail -n 30 "${BASE}/var/snugport.log" 2>/dev/null; exit 1; }
 ok() { echo "PASS: $*"; }
 as_pkg() {
     runuser -u "${PKG}" -- env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin \
@@ -58,7 +58,7 @@ ok "postinst: selftest passed, password hash stored (owner ${PKG}, mode 600)"
 expect 3 sss status
 expect 0 sss start
 expect 0 sss status
-PID="$(cat "${BASE}/var/harbor.pid")"
+PID="$(cat "${BASE}/var/snugport.pid")"
 [ "$(ps -o user= -p "${PID}" | tr -d ' ')" = "${PKG}" ] || fail "service does not run as ${PKG}"
 ok "start: running as user ${PKG} (pid ${PID})"
 e2e 1
@@ -74,18 +74,18 @@ ok "stop"
 
 # --- stale pid files (reboot) and crash -------------------------------------------
 sleep 300 & ROOT_SLEEP=$!
-echo "${ROOT_SLEEP}" > "${BASE}/var/harbor.pid"; chown "${PKG}" "${BASE}/var/harbor.pid"
+echo "${ROOT_SLEEP}" > "${BASE}/var/snugport.pid"; chown "${PKG}" "${BASE}/var/snugport.pid"
 expect 1 sss status
 kill "${ROOT_SLEEP}"
 runuser -u "${PKG}" -- sleep 300 & sleep 1
 PKG_SLEEP="$(pgrep -u "${PKG}" -x sleep | head -n 1)"
-echo "${PKG_SLEEP}" > "${BASE}/var/harbor.pid"
+echo "${PKG_SLEEP}" > "${BASE}/var/snugport.pid"
 expect 1 sss status
 ok "status: a recycled PID (foreign and own user) is not mistaken for the service"
 expect 0 sss start
 expect 0 sss status
 kill "${PKG_SLEEP}" 2>/dev/null
-kill -9 "$(cat "${BASE}/var/harbor.pid")"; sleep 1
+kill -9 "$(cat "${BASE}/var/snugport.pid")"; sleep 1
 expect 1 sss status
 expect 0 sss start
 ok "start: recovers after a crash"

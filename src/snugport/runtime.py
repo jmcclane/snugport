@@ -15,7 +15,7 @@ from .config import Config, load_config, parse_config
 from .i18n import tr
 from .service import TICK_SECONDS, Service
 
-log = logging.getLogger("harbor.runtime")
+log = logging.getLogger("snugport.runtime")
 
 
 class Busy(Exception):
@@ -52,7 +52,7 @@ class Runtime:
             # problem is visible and fixable in the dashboard.
             log.error("configuration %s is invalid, starting without jobs: %s", self.config_path, exc)
             self.config_error = f"{type(exc).__name__}: {exc}"
-            cfg = Config(data_dir=os.environ.get("HARBOR_DATA_DIR") or self.config_path.parent)
+            cfg = Config(data_dir=os.environ.get("SNUGPORT_DATA_DIR") or self.config_path.parent)
         self.service = Service(cfg)
 
     # --- dashboard password -------------------------------------------------

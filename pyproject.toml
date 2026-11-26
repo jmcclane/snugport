@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "icloud-harbor"
+name = "snugport"
 version = "0.1.0"
 description = "iCloud Photos + Drive sync for NAS with proactive auth monitoring, notifications and a dashboard."
 requires-python = ">=3.12"
@@ -21,10 +21,10 @@ dependencies = [
 dev = ["pytest>=8", "pillow>=10"]
 
 [project.scripts]
-harbor = "harbor.__main__:main"
+snugport = "snugport.__main__:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/harbor"]
+packages = ["src/snugport"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

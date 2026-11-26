@@ -25,10 +25,10 @@ from .service import JobBusy
 from .state import iso, parse
 
 HERE = Path(__file__).parent
-log = logging.getLogger("harbor.web")
+log = logging.getLogger("snugport.web")
 
 
-COOKIE = "harbor_session"
+COOKIE = "snugport_session"
 SESSION = timedelta(hours=12)       # and no longer than the browser stays open
 REMEMBERED = timedelta(days=30)     # "stay signed in": counted from the last use
 FAILS_BEFORE_LOCK = 5
@@ -138,7 +138,7 @@ def create_app(rt: Runtime, run_scheduler: bool = True) -> FastAPI:
     def csrf(x_requested_with: str | None = Header(None)) -> None:
         # A custom header forces a CORS preflight, so other sites cannot
         # trigger actions through the browser's session.
-        if x_requested_with != "harbor":
+        if x_requested_with != "snugport":
             raise HTTPException(403, "missing X-Requested-With header")
 
     @asynccontextmanager
@@ -148,7 +148,7 @@ def create_app(rt: Runtime, run_scheduler: bool = True) -> FastAPI:
         if task:
             task.cancel()
 
-    app = FastAPI(title="iCloud Harbor", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Snugport", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     read = [Depends(guard)]
     write = [Depends(guard), Depends(csrf)]
 
@@ -308,7 +308,7 @@ def create_app(rt: Runtime, run_scheduler: bool = True) -> FastAPI:
 
     @app.post("/api/notify/test", dependencies=write)
     def notify_test():
-        res = rt.service.notifier.send("test", tr("Testnachricht"), tr("iCloud Harbor kann Benachrichtigungen senden."))
+        res = rt.service.notifier.send("test", tr("Testnachricht"), tr("Snugport kann Benachrichtigungen senden."))
         return {"deliveries": [r.__dict__ for r in res]}
 
     @app.get("/api/config", dependencies=read)

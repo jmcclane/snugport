@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from harbor.config import Config
-from harbor.providers.base import PhotoVersion, RemotePhoto
-from harbor.providers.fake import FakeProvider
-from harbor.service import Service
-from harbor.state import State
+from snugport.config import Config
+from snugport.providers.base import PhotoVersion, RemotePhoto
+from snugport.providers.fake import FakeProvider
+from snugport.service import Service
+from snugport.state import State
 
 NAMES = ["IMG_0001.JPG", "IMG_0001.jpg", "IMAG0001.JPG", "a.png", "a.PNG", "Clip.mp4", "Clip.MP4", "x.HEIC", "x.heic", "y.JPG"]
 

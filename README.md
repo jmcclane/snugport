@@ -1,13 +1,15 @@
-# iCloud Harbor
+# Snugport
+
+iCloud Photos and Drive for your Synology NAS.
 
 **English** | [Deutsch](README.de.md)
 
-[![Tests](https://github.com/jmcclane/icloud_harbor/actions/workflows/tests.yml/badge.svg)](https://github.com/jmcclane/icloud_harbor/actions/workflows/tests.yml)
+[![Tests](https://github.com/jmcclane/snugport/actions/workflows/tests.yml/badge.svg)](https://github.com/jmcclane/snugport/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
 
-iCloud Harbor downloads **iCloud Photos** and **iCloud Drive** to a Synology NAS. It runs as a
-native **DSM 7.2+ package**, without Docker. Its focus is the Apple sign-in: Harbor checks the
+Snugport downloads **iCloud Photos** and **iCloud Drive** to a Synology NAS. It runs as a
+native **DSM 7.2+ package**, without Docker. Its focus is the Apple sign-in: Snugport checks the
 session continuously, warns before it expires, reports at once when a new verification code is
 needed, and shows everything in a dashboard.
 
@@ -19,7 +21,7 @@ needed, and shows everything in a dashboard.
 ## Features
 
 - **Photos:** photos, videos and Live Photo videos, sorted into `year/month` folders. By default
-  Harbor stores what the Photos app shows: the edited version if there is one, otherwise the
+  Snugport stores what the Photos app shows: the edited version if there is one, otherwise the
   original. The untouched original of an edited item and the RAW file of a RAW+JPEG pair can be
   kept as well (`versions`).
 - **Gallery-friendly layout** (`one_visible_file`): one visible file per photo or video, so a
@@ -28,7 +30,7 @@ needed, and shows everything in a dashboard.
   identifiers so that a gallery can show them as one item.
 - **Drive** as a download mirror, including app folders such as Pages.
 - **Deletions are your choice** per job (`on_remote_delete`): `keep` (stays on the NAS; default
-  for photos), `trash` (moves to `.harbor-trash/`; default for Drive) or `delete`. A **delete
+  for photos), `trash` (moves to `.snugport-trash/`; default for Drive) or `delete`. A **delete
   guard** stops runs that would remove an unusual amount. A photo job with short runs follows
   deletions on its full runs only.
 - **Deleted on the NAS stays deleted:** a photo removed from the folder by hand is not loaded
@@ -43,7 +45,7 @@ needed, and shows everything in a dashboard.
 - **Existing folders can be taken over:** files already present, for example from icloudpd or
   rclone, are recognised by name, folder and size instead of being downloaded again.
 - **Session monitoring:** hourly check without a sign-in attempt, early warning days before the
-  expected expiry, immediate alert on expiry, daily reminder, all-clear. Harbor measures how
+  expected expiry, immediate alert on expiry, daily reminder, all-clear. Snugport measures how
   long sessions really last and uses that for the next warning.
 - **Notifications** by e-mail, DSM, ntfy, Telegram, Pushover, Discord or webhook: always for
   problems, optionally for every start and every successful run with its numbers.
@@ -63,7 +65,7 @@ needed, and shows everything in a dashboard.
 - Download only: no upload to iCloud and no two-way sync.
 - Accounts with **Advanced Data Protection** are not supported.
 - SMS-only two-factor authentication and security keys are not supported in the dashboard.
-- Harbor uses the same unofficial web API as icloud.com, through
+- Snugport uses the same unofficial web API as icloud.com, through
   [pyicloud](https://github.com/timlaing/pyicloud). Apple can change it at any time.
 
 ## Installation on the NAS
@@ -85,7 +87,7 @@ The demo uses a simulated iCloud account and needs no Apple ID. Set up the envir
 described under [Development](#development), then run:
 
 ```bash
-.venv/bin/python -m harbor -c demo/config.yaml serve
+.venv/bin/python -m snugport -c demo/config.yaml serve
 ```
 
 Open `http://localhost:8477`. The password of the demo account is `demo` and the verification
@@ -139,4 +141,4 @@ needs a real Apple account.
 
 ## License and disclaimer
 
-[MIT](LICENSE). iCloud Harbor is not affiliated with Apple or Synology.
+[MIT](LICENSE). Snugport is not affiliated with Apple or Synology.

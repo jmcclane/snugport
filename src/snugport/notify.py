@@ -18,10 +18,10 @@ from .config import NotifyChannel
 from .i18n import tr
 from .state import State, utcnow
 
-log = logging.getLogger("harbor.notify")
+log = logging.getLogger("snugport.notify")
 
-DSM_PACKAGE = "icloudharbor"  # INFO "package"
-DSM_APP = "com.icloudharbor.app"  # INFO "dsmappname"
+DSM_PACKAGE = "snugport"  # INFO "package"
+DSM_APP = "com.snugport.app"  # INFO "dsmappname"
 
 # event -> (level, ntfy priority 1-5, pushover priority)
 SEVERITY = {
@@ -148,7 +148,7 @@ class Notifier:
                 )
             case "email":
                 msg = EmailMessage()
-                msg["Subject"] = f"[iCloud Harbor] {title}"
+                msg["Subject"] = f"[Snugport] {title}"
                 msg["From"] = ch.opt("from") or ch.opt("username")
                 msg["To"] = ch.opt("to")
                 msg.set_content(body)

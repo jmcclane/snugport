@@ -3,10 +3,10 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from harbor.runtime import Runtime, hash_password, verify_password
-from harbor.web import create_app
+from snugport.runtime import Runtime, hash_password, verify_password
+from snugport.web import create_app
 
-H = {"X-Requested-With": "harbor"}
+H = {"X-Requested-With": "snugport"}
 
 CONFIG = """
 data_dir: {tmp}/data
@@ -23,7 +23,7 @@ notifications:
 
 @pytest.fixture
 def rt(tmp_path, monkeypatch):
-    monkeypatch.delenv("HARBOR_UI_PASSWORD", raising=False)
+    monkeypatch.delenv("SNUGPORT_UI_PASSWORD", raising=False)
     path = tmp_path / "config.yaml"
     path.write_text(CONFIG.format(tmp=tmp_path))
     return Runtime(path)
@@ -47,7 +47,7 @@ def sign_in(client):
 
 
 def test_dashboard_and_status(client):
-    assert "iCloud Harbor" in client.get("/").text
+    assert "Snugport" in client.get("/").text
     s = client.get("/api/status").json()
     assert [a["name"] for a in s["accounts"]] == ["ben"]
     assert {j["name"] for j in s["jobs"]} == {"fotos", "drive"}
@@ -119,20 +119,20 @@ def test_ui_password_protects_everything_but_healthz(client, rt):
     assert client.post("/api/login", json={"username": "admin", "password": "geheim-123"}).status_code == 403  # CSRF header
     assert _sign_in(client).status_code == 200
     assert client.get("/api/status").json()["ui_protected"] is True
-    assert "<title>iCloud Harbor</title>" in client.get("/").text
+    assert "<title>Snugport</title>" in client.get("/").text
     assert client.get("/login", follow_redirects=False).status_code == 303  # signed in: straight to the dashboard
     assert client.get("/healthz").status_code == 200
 
 
 def test_env_password_takes_precedence(client, monkeypatch):
-    monkeypatch.setenv("HARBOR_UI_PASSWORD", "aus-der-umgebung")
+    monkeypatch.setenv("SNUGPORT_UI_PASSWORD", "aus-der-umgebung")
     assert client.get("/api/status").status_code == 401
     assert _sign_in(client, password="aus-der-umgebung").status_code == 200
     s = client.get("/api/status").json()
     assert s["ui_password_fixed"] is True
     # ... and cannot be changed in the dashboard then
     r = client.post("/api/password", json={"old": "aus-der-umgebung", "new": "ganz-neu-123"}, headers=H)
-    assert r.status_code == 400 and "HARBOR_UI_PASSWORD" in r.json()["detail"]
+    assert r.status_code == 400 and "SNUGPORT_UI_PASSWORD" in r.json()["detail"]
 
 
 def _sign_in(client, username="admin", password="geheim-123", remember=False):
@@ -149,11 +149,11 @@ def test_session_cookie_is_protected_and_ends_on_sign_out(client, rt):
     assert "httponly" in _cookie(r) and "samesite=strict" in _cookie(r)
     assert "max-age" not in _cookie(r) and "secure" not in _cookie(r)  # ends with the browser; plain http allowed
     assert "geheim" not in str(rt.service.state._all("SELECT * FROM sessions"))
-    token = client.cookies["harbor_session"]
+    token = client.cookies["snugport_session"]
     assert token not in str(rt.service.state._all("SELECT * FROM sessions"))  # only its hash is kept
     assert client.post("/api/logout", json={}, headers=H).status_code == 200
     assert client.get("/api/status").status_code == 401
-    client.cookies.set("harbor_session", token)  # a copied cookie is worthless after sign-out
+    client.cookies.set("snugport_session", token)  # a copied cookie is worthless after sign-out
     assert client.get("/api/status").status_code == 401
 
 
@@ -183,7 +183,7 @@ def test_sessions_survive_a_restart(client, rt, tmp_path):
     rt.set_ui_password("geheim-123")
     _sign_in(client)
     again = TestClient(create_app(Runtime(rt.config_path), run_scheduler=False))
-    again.cookies.set("harbor_session", client.cookies["harbor_session"])
+    again.cookies.set("snugport_session", client.cookies["snugport_session"])
     assert again.get("/api/status").status_code == 200
 
 
@@ -289,7 +289,7 @@ def test_invalid_config_is_rejected_and_nothing_changes(client, rt, bad, needle)
 
 
 def test_starter_config_is_created(tmp_path, monkeypatch):
-    monkeypatch.setenv("HARBOR_DATA_DIR", str(tmp_path / "var"))
+    monkeypatch.setenv("SNUGPORT_DATA_DIR", str(tmp_path / "var"))
     rt = Runtime(tmp_path / "var" / "config.yaml")
     assert rt.service.cfg.accounts == [] and rt.service.cfg.data_dir == tmp_path / "var"
     s = TestClient(create_app(rt, run_scheduler=False)).get("/api/status").json()
@@ -297,7 +297,7 @@ def test_starter_config_is_created(tmp_path, monkeypatch):
 
 
 def test_broken_config_file_does_not_prevent_startup(tmp_path, monkeypatch):
-    monkeypatch.delenv("HARBOR_DATA_DIR", raising=False)
+    monkeypatch.delenv("SNUGPORT_DATA_DIR", raising=False)
     path = tmp_path / "config.yaml"
     path.write_text("accounts: [\n")
     rt = Runtime(path)
@@ -338,9 +338,9 @@ def test_busy_account_answers_409_instead_of_hanging(client, rt):
 def test_synology_channel_calls_synodsmnotify_with_string_keys(tmp_path, monkeypatch):
     import os
 
-    from harbor.config import NotifyChannel
-    from harbor.notify import Notifier
-    from harbor.state import State
+    from snugport.config import NotifyChannel
+    from snugport.notify import Notifier
+    from snugport.state import State
 
     fake = tmp_path / "bin" / "synodsmnotify"
     fake.parent.mkdir()
@@ -350,7 +350,7 @@ def test_synology_channel_calls_synodsmnotify_with_string_keys(tmp_path, monkeyp
     n = Notifier([NotifyChannel(type="synology")], State(":memory:"))
     assert n.send("auth_required", "Anmeldung nötig", "Konto ben braucht einen Code")[0].ok
     assert (tmp_path / "args").read_text().splitlines() == [
-        "-c", "com.icloudharbor.app", "@administrators", "icloudharbor:app:app_name", "icloudharbor:notify:message",
+        "-c", "com.snugport.app", "@administrators", "snugport:app:app_name", "snugport:notify:message",
         "Anmeldung nötig", "Konto ben braucht einen Code"]
     failed = n.send("test", "boom", "x")[0]
     assert not failed.ok and "synodsmnotify failed" in failed.error
@@ -476,7 +476,7 @@ def test_clearing_the_history_keeps_a_running_run_and_the_last_good_one(rt):
 def test_events_older_than_90_days_are_dropped(rt):
     from datetime import timedelta
 
-    from harbor.state import iso, utcnow
+    from snugport.state import iso, utcnow
 
     st = rt.service.state
     st.clear_events()
@@ -488,7 +488,7 @@ def test_events_older_than_90_days_are_dropped(rt):
 
 def test_errors_shown_in_the_dashboard_are_also_in_the_service_log(client, rt, caplog):
     rt.service.providers["ben"].unreachable = True
-    with caplog.at_level("WARNING", logger="harbor.web"):
+    with caplog.at_level("WARNING", logger="snugport.web"):
         assert client.post("/api/accounts/ben/login", json={"password": "demo"}, headers=H).status_code == 502
         rt.service.providers["ben"].unreachable = False
         assert client.post("/api/accounts/ben/login", json={"password": "falsch"}, headers=H).status_code == 400
@@ -513,7 +513,7 @@ def test_a_full_run_can_be_started_from_the_dashboard(client, rt):
 
 
 # --- form view <-> YAML -----------------------------------------------------------
-from harbor.config import form_to_text, parse_config, text_to_form  # noqa: E402
+from snugport.config import form_to_text, parse_config, text_to_form  # noqa: E402
 
 RICH = """
 # my comment
@@ -571,8 +571,8 @@ def test_generated_yaml_is_minimal_and_readable():
     assert "interval_minutes: 15" in text and "recent: 50" in text and "include_videos: false" in text
     assert "warn_days_before_expiry: 10" in text and "check_interval_minutes" not in text
     assert "- type: synology\n" in text and "kind:" not in text
-    assert text.startswith("# iCloud Harbor")
-    assert form_to_text(text_to_form("")).startswith("# iCloud Harbor") and "accounts: []" in form_to_text(text_to_form(""))
+    assert text.startswith("# Snugport")
+    assert form_to_text(text_to_form("")).startswith("# Snugport") and "accounts: []" in form_to_text(text_to_form(""))
 
 
 def test_explicit_data_dir_survives_the_form(tmp_path):
@@ -620,17 +620,17 @@ def test_invalid_form_or_yaml_cannot_switch_views_or_be_saved(client, rt):
 
 
 def test_file_the_form_cannot_represent_is_offered_in_advanced_mode_only(tmp_path, monkeypatch):
-    monkeypatch.setenv("HARBOR_PORT", "9000")
+    monkeypatch.setenv("SNUGPORT_PORT", "9000")
     path = tmp_path / "config.yaml"
-    path.write_text("ui: {port: \"${HARBOR_PORT}\"}\n")
+    path.write_text("ui: {port: \"${SNUGPORT_PORT}\"}\n")
     rt = Runtime(path)
     assert rt.service.cfg.ui.port == 9000
     c = TestClient(create_app(rt, run_scheduler=False)).get("/api/config").json()
-    assert c["form"] is None and "port" in c["form_error"] and "${HARBOR_PORT}" in c["text"]
+    assert c["form"] is None and "port" in c["form_error"] and "${SNUGPORT_PORT}" in c["text"]
 
 
 def test_test_notifications_reach_channels_with_any_event_filter(tmp_path):
-    from harbor.config import NotifyChannel
+    from snugport.config import NotifyChannel
 
     assert NotifyChannel(type="log", events=["sync_failed"]).wants("test")
     assert not NotifyChannel(type="log", events=["sync_failed"]).wants("sync_summary")
@@ -647,9 +647,9 @@ def test_unquoted_yaml_time_is_understood():
 def test_example_configuration_is_valid(tmp_path):
     from pathlib import Path
 
-    import harbor
+    import snugport
 
-    cfg = parse_config((Path(harbor.__file__).parent / "config.example.yaml").read_text(), tmp_path)
+    cfg = parse_config((Path(snugport.__file__).parent / "config.example.yaml").read_text(), tmp_path)
     assert cfg.accounts[0].interval_minutes == 360 and cfg.photos[0].interval_minutes is None
 
 
@@ -672,7 +672,7 @@ def test_the_command_line_asks_for_a_new_password_twice(rt, monkeypatch, capsys)
     import getpass
     import sys
 
-    from harbor.__main__ import main
+    from snugport.__main__ import main
 
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     typed = iter(["neues-passwort", "vertippt-passwort"])
