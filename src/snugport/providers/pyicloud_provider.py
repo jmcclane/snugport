@@ -300,15 +300,15 @@ class PyiCloudProvider:
             raise self._wrap(exc) from exc
 
     # --- drive ------------------------------------------------------------
-    def iter_drive_files(self, remote_path: str) -> Iterator[RemoteFile]:
+    def iter_drive_files(self, remote_path: str, skip=lambda folder: False) -> Iterator[RemoteFile]:
         try:
             # pyicloud keeps the folder tree it has read. Without a fresh root every run
             # after the first would see the listing of the first one.
-            self.api.drive.refresh_root()
+            self._patiently(self.api.drive.refresh_root)
             node = self.api.drive.root
             for part in [p for p in remote_path.split("/") if p]:
                 node = node[part]
-            yield from self._walk(node, "")
+            yield from self._walk(node, "", skip)
         except KeyError as exc:
             raise ProviderError(f"iCloud Drive folder not found: {exc}") from exc
         except ProviderError:
@@ -316,8 +316,26 @@ class PyiCloudProvider:
         except Exception as exc:
             raise self._wrap(exc) from exc
 
-    def _walk(self, node: Any, prefix: str) -> Iterator[RemoteFile]:
-        for child in node.get_children():
+    def _patiently(self, call):
+        """One request of a listing: wait and ask again while Apple throttles, as downloads do."""
+        from pyicloud import exceptions as e
+
+        throttles = 0
+        while True:
+            try:
+                return call()
+            except e.PyiCloudAPIResponseException as exc:
+                code = str(getattr(exc, "code", "") or "")
+                if not (code in ("429", "503") or "ACCESS_DENIED" in f"{code} {exc}"):
+                    raise
+                throttles += 1
+                if throttles > len(THROTTLE_WAITS):
+                    raise Throttled(tr("Apple drosselt gerade die Zugriffe. Der Lauf endet hier und wird beim "
+                                       "nächsten Mal fortgesetzt.")) from exc
+                self._sleep(THROTTLE_WAITS[throttles - 1])
+
+    def _walk(self, node: Any, prefix: str, skip) -> Iterator[RemoteFile]:
+        for child in self._patiently(node.get_children):
             path = f"{prefix}{child.name}"
             if child.type.startswith("file"):
                 mod = _utc(child.date_modified)
@@ -328,9 +346,9 @@ class PyiCloudProvider:
                     # one that keeps size and timestamp.
                     etag += f"|{child.data['etag']}"
                 yield RemoteFile(path, size, mod, etag, handle=child)
-            elif child.type != "trash":
+            elif child.type != "trash" and not skip(path):
                 # folders and app libraries (Pages, Numbers, ...) alike
-                yield from self._walk(child, path + "/")
+                yield from self._walk(child, path + "/", skip)
 
     def download_drive_file(self, file: RemoteFile, dest: Path) -> None:
         try:

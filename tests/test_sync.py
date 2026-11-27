@@ -106,6 +106,21 @@ def test_drive_mirror_ignore_update_and_trash(env, tmp_path):
     assert (again["trashed"], again["downloaded"], again["updated"]) == (0, 0, 0)
 
 
+def test_drive_folders_that_are_ignored_as_a_whole_are_not_read(env, tmp_path):
+    from snugport.sync.drive import _skipped
+
+    assert _skipped("Projekte/.pio", [".pio"]) and _skipped("Projekte", ["Projekte/**"])
+    assert not _skipped("Projekte", ["*.tmp", ".DS_Store", "Projekte/plan.md"])  # single files: the folder is still read
+    env.sign_in()
+    env.svc.cfg.drive[0].ignore.append("Steuer")
+    asked = []
+    listing = env.provider.iter_drive_files
+    env.provider.iter_drive_files = lambda path, skip: listing(path, lambda folder: asked.append(folder) or skip(folder))
+    env.svc.run_job("drive")
+    assert files(tmp_path / "drive") == ["Dokumente/Vertrag.pdf", "Notizen.txt", "Projekte/plan.md"]
+    assert "Dokumente/Steuer" in asked
+
+
 def test_drive_names_lose_white_space_at_their_edges(env, tmp_path):
     """DSM renames a folder that ends in a space while it is being filled."""
     env.sign_in()
@@ -169,7 +184,7 @@ def test_remote_paths_cannot_escape_target(env, tmp_path):
         with pytest.raises(ProviderError):
             safe_join(tmp_path, bad)
     env.sign_in()
-    env.provider.iter_drive_files = lambda _: iter(
+    env.provider.iter_drive_files = lambda *_: iter(
         [RemoteFile("../evil.txt", 1, datetime.now(timezone.utc), "e", handle="Notizen.txt")])
     assert env.svc.run_job("drive")["status"] == "failed"
     assert not (tmp_path / "evil.txt").exists()
@@ -642,7 +657,7 @@ def test_changed_drive_file_replaces_local_copy_even_with_same_size_and_time(env
     stamp = datetime(2026, 6, 1, tzinfo=timezone.utc)
     tag = {"v": "tag-1"}
     body = {"v": b"AAAA"}
-    env.provider.iter_drive_files = lambda _: iter([RemoteFile("a.txt", 4, stamp, f"4-{stamp.timestamp():.0f}|{tag['v']}", handle="a")])
+    env.provider.iter_drive_files = lambda *_: iter([RemoteFile("a.txt", 4, stamp, f"4-{stamp.timestamp():.0f}|{tag['v']}", handle="a")])
     env.provider.download_drive_file = lambda f, dest: dest.write_bytes(body["v"])
     assert env.svc.run_job("drive")["stats"]["downloaded"] == 1
     assert env.svc.run_job("drive")["stats"]["skipped"] == 1
@@ -658,9 +673,9 @@ def test_state_recorded_before_change_tags_is_upgraded_not_redownloaded(env, tmp
     stamp = datetime(2026, 6, 1, tzinfo=timezone.utc)
     old = f"4-{stamp.timestamp():.0f}"
     env.provider.download_drive_file = lambda f, dest: dest.write_bytes(b"AAAA")
-    env.provider.iter_drive_files = lambda _: iter([RemoteFile("a.txt", 4, stamp, old, handle="a")])
+    env.provider.iter_drive_files = lambda *_: iter([RemoteFile("a.txt", 4, stamp, old, handle="a")])
     env.svc.run_job("drive")
-    env.provider.iter_drive_files = lambda _: iter([RemoteFile("a.txt", 4, stamp, old + "|tag-1", handle="a")])
+    env.provider.iter_drive_files = lambda *_: iter([RemoteFile("a.txt", 4, stamp, old + "|tag-1", handle="a")])
     stats = env.svc.run_job("drive")["stats"]
     assert (stats["skipped"], stats["updated"]) == (1, 0)
     assert env.state.item("drive", "a.txt")["etag"] == old + "|tag-1"
@@ -798,7 +813,7 @@ def test_missing_folder_rights_are_reported_clearly_and_up_front(env, tmp_path):
     target.chmod(0o111)  # traverse only, e.g. a home folder the package user was not given access to
     try:
         calls = []
-        env.provider.iter_drive_files = lambda _: calls.append(1) or iter([])
+        env.provider.iter_drive_files = lambda *_: calls.append(1) or iter([])
         for dry in (True, False):
             run = env.svc.run_job("drive", dry_run=dry)
             assert run["status"] == "failed" and "Keine Lese- und Schreibrechte" in run["error"] and str(target) in run["error"]
@@ -1524,7 +1539,7 @@ def test_failure_push_does_not_carry_a_whole_page(env):
     env.sign_in()
     original = env.provider.iter_drive_files
 
-    def broken(path):
+    def broken(*_):
         raise ProviderError("<html><head><title>Error</title></head><body>" + "x" * 5000 + "</body></html>")
 
     env.provider.iter_drive_files = broken

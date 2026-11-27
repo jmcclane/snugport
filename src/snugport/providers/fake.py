@@ -132,12 +132,15 @@ class FakeProvider:
         dest.write_bytes((photo.id.encode() * (size // len(photo.id) + 1))[:size])
 
     # --- drive ------------------------------------------------------------
-    def iter_drive_files(self, remote_path: str) -> Iterator[RemoteFile]:
+    def iter_drive_files(self, remote_path: str, skip=lambda folder: False) -> Iterator[RemoteFile]:
         self._need_auth()
         prefix = remote_path.strip("/")
         prefix = prefix + "/" if prefix else ""
         for path, data in sorted(self.files.items()):
             if not path.startswith(prefix):
+                continue
+            folders = path[len(prefix):].split("/")[:-1]
+            if any(skip("/".join(folders[:i + 1])) for i in range(len(folders))):
                 continue
             mod = self.file_times.get(path, datetime(2026, 6, 1, tzinfo=timezone.utc))
             yield RemoteFile(path[len(prefix):], len(data), mod, f"{len(data)}-{mod.timestamp():.0f}", handle=path)

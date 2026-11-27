@@ -22,6 +22,12 @@ def _ignored(path: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatch(path, p) or any(fnmatch.fnmatch(part, p) for part in parts) for p in patterns)
 
 
+def _skipped(folder: str, patterns: list[str]) -> bool:
+    """Whether everything below this folder is ignored anyway, so that it need not be read."""
+    name = PurePosixPath(folder).name
+    return any(fnmatch.fnmatch(name, p) or (p.endswith("*") and fnmatch.fnmatch(folder + "/", p)) for p in patterns)
+
+
 def _local_paths(remote: list[str]) -> dict[str, str]:
     """Where each remote file goes below the target.
 
@@ -61,7 +67,7 @@ def sync_drive(
     stats = new_stats() if stats is None else stats
     track = FailureTracker(stats)
     remote = {}
-    for f in provider.iter_drive_files(job.remote_path):
+    for f in provider.iter_drive_files(job.remote_path, lambda folder: _skipped(folder, job.ignore)):
         if stop():
             raise Cancelled()
         if not _ignored(f.path, job.ignore):

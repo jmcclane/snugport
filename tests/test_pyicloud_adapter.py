@@ -170,6 +170,44 @@ def test_drive_listing_is_read_again_on_every_run(provider, drive):
     assert "Dokumente/Steuer/2026.pdf" in [f.path for f in provider.iter_drive_files("/")]
 
 
+def test_drive_listing_does_not_read_skipped_folders(provider, drive):
+    paths = [f.path for f in provider.iter_drive_files("/", lambda folder: folder == "Dokumente/Steuer")]
+    assert sorted(paths) == ["Dokumente/Vertrag.pdf", "Notizen.txt", "Pages/Brief.pages", "leer.txt"]
+    assert "tax" not in [c.args[0] for c in drive.get_node_data.call_args_list]
+
+
+def _throttled_folder(drive, times):
+    """Apple refuses the listing of one folder ``times`` times before answering."""
+    answer, left = drive.get_node_data.side_effect, [times]
+
+    def get(wsid, share_id=None):
+        if wsid == "docs" and left[0]:
+            left[0] -= 1
+            raise pe.PyiCloudAPIResponseException("Service Unavailable", 503)
+        return answer(wsid, share_id)
+
+    drive.get_node_data.side_effect = get
+
+
+def test_drive_listing_waits_when_apple_throttles_a_folder(provider, drive):
+    waits = []
+    provider._sleep = waits.append
+    _throttled_folder(drive, 2)
+    assert "Dokumente/Steuer/2025.pdf" in [f.path for f in provider.iter_drive_files("/")]
+    assert waits == [60, 300]
+
+
+def test_drive_listing_ends_with_a_clear_signal_when_throttling_persists(provider, drive):
+    from snugport.providers.base import Throttled
+
+    waits = []
+    provider._sleep = waits.append
+    _throttled_folder(drive, 99)
+    with pytest.raises(Throttled, match="drosselt"):
+        list(provider.iter_drive_files("/"))
+    assert waits == [60, 300, 900]
+
+
 def test_drive_download_and_empty_file(provider, drive, tmp_path):
     files = {f.path: f for f in provider.iter_drive_files("/")}
     provider.download_drive_file(files["Notizen.txt"], tmp_path / "a")
