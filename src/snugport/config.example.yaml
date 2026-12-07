@@ -3,7 +3,7 @@
 
 accounts:
   - name: john                     # frei waehlbarer Kurzname
-    apple_id: du@example.com
+    apple_id: name@example.com
     interval_minutes: 360          # Zeitplan fuer alle Jobs dieses Kontos ...
     # daily_at: "02:30"            # ... oder einmal taeglich zu dieser Uhrzeit
     # Was dieses Konto meldet. Ohne Angabe: nur Probleme und Entwarnungen
@@ -72,7 +72,7 @@ notifications:
   #   port: 587
   #   username: nas@example.com
   #   password: ${SMTP_PASSWORD}
-  #   to: du@example.com
+  #   to: name@example.com
   # - type: discord
   #   webhook_url: ${DISCORD_WEBHOOK}
   # - type: webhook

@@ -151,9 +151,9 @@ SMALL = """
 data_dir: {tmp}/data
 language: {language}
 accounts:
-  - {{name: ben, apple_id: demo@example.com, provider: fake}}
+  - {{name: home, apple_id: demo@example.com, provider: fake}}
 photos:
-  - {{name: fotos, account: ben, target: {tmp}/photos}}
+  - {{name: fotos, account: home, target: {tmp}/photos}}
 """
 
 

@@ -11,11 +11,11 @@ H = {"X-Requested-With": "snugport"}
 CONFIG = """
 data_dir: {tmp}/data
 accounts:
-  - {{name: ben, apple_id: demo@example.com, provider: fake}}
+  - {{name: home, apple_id: demo@example.com, provider: fake}}
 photos:
-  - {{name: fotos, account: ben, target: {tmp}/photos, versions: [original], one_visible_file: false}}
+  - {{name: fotos, account: home, target: {tmp}/photos, versions: [original], one_visible_file: false}}
 drive:
-  - {{name: drive, account: ben, target: {tmp}/drive}}
+  - {{name: drive, account: home, target: {tmp}/drive}}
 notifications:
   - {{type: log}}
 """
@@ -42,14 +42,14 @@ def wait_idle(rt, timeout=5):
 
 
 def sign_in(client):
-    assert client.post("/api/accounts/ben/login", json={"password": "demo"}, headers=H).json() == {"state": "needs_2fa"}
-    assert client.post("/api/accounts/ben/2fa", json={"code": "123456"}, headers=H).json() == {"state": "ok"}
+    assert client.post("/api/accounts/home/login", json={"password": "demo"}, headers=H).json() == {"state": "needs_2fa"}
+    assert client.post("/api/accounts/home/2fa", json={"code": "123456"}, headers=H).json() == {"state": "ok"}
 
 
 def test_dashboard_and_status(client):
     assert "Snugport" in client.get("/").text
     s = client.get("/api/status").json()
-    assert [a["name"] for a in s["accounts"]] == ["ben"]
+    assert [a["name"] for a in s["accounts"]] == ["home"]
     assert {j["name"] for j in s["jobs"]} == {"fotos", "drive"}
     assert s["ui_protected"] is False
     assert client.get("/healthz").json() == {"status": "up"}
@@ -58,7 +58,7 @@ def test_dashboard_and_status(client):
 def test_full_flow_login_sync_expiry(client, rt, tmp_path):
     # not signed in: job refuses to start
     assert client.post("/api/jobs/fotos/run", json={}, headers=H).status_code == 409
-    assert client.post("/api/accounts/ben/login", json={"password": "wrong"}, headers=H).status_code == 400
+    assert client.post("/api/accounts/home/login", json={"password": "wrong"}, headers=H).status_code == 400
     sign_in(client)
     assert client.post("/api/jobs/drive/run", json={}, headers=H).status_code == 202
     wait_idle(rt)
@@ -68,9 +68,9 @@ def test_full_flow_login_sync_expiry(client, rt, tmp_path):
     assert drive["last_run"]["status"] == "ok" and drive["totals"]["count"] == 4
     assert s["healthy"]
     # session expires -> dashboard shows it
-    assert client.post("/api/accounts/ben/simulate-expiry", json={}, headers=H).json()["state"] == "needs_2fa"
+    assert client.post("/api/accounts/home/simulate-expiry", json={}, headers=H).json()["state"] == "needs_2fa"
     s = client.get("/api/status").json()
-    assert not s["healthy"] and s["problems"] == ["ben"]
+    assert not s["healthy"] and s["problems"] == ["home"]
 
 
 def test_dry_run_via_api_changes_nothing(client, rt, tmp_path):
@@ -82,7 +82,7 @@ def test_dry_run_via_api_changes_nothing(client, rt, tmp_path):
 
 
 def test_posts_require_csrf_header(client):
-    assert client.post("/api/accounts/ben/check", json={}).status_code == 403
+    assert client.post("/api/accounts/home/check", json={}).status_code == 403
     assert client.post("/api/notify/test", json={}).status_code == 403
 
 
@@ -112,7 +112,7 @@ def test_ui_password_protects_everything_but_healthz(client, rt):
     assert (r.status_code, r.headers["location"]) == (303, "/login")
     assert "Anmelden" in client.get("/login").text
     assert client.get("/api/status").status_code == 401
-    assert client.post("/api/accounts/ben/check", json={}, headers=H).status_code == 401
+    assert client.post("/api/accounts/home/check", json={}, headers=H).status_code == 401
     assert client.get("/api/status", auth=("admin", "geheim-123")).status_code == 401  # no Basic auth any more
     assert _sign_in(client, password="falsch").status_code == 401
     assert _sign_in(client, username="root").status_code == 401
@@ -253,7 +253,7 @@ def test_config_roundtrip_and_reload(client, rt, tmp_path):
     sign_in(client)
     c = client.get("/api/config").json()
     assert "provider: fake" in c["text"] and "accounts:" in c["example"]
-    new = c["text"].replace("notifications:", f"  - {{name: drive2, account: ben, target: {tmp_path}/d2, remote_path: Dokumente}}\nnotifications:")
+    new = c["text"].replace("notifications:", f"  - {{name: drive2, account: home, target: {tmp_path}/d2, remote_path: Dokumente}}\nnotifications:")
     assert client.post("/api/config", json={"text": new}, headers=H).json() == {"saved": True}
     s = client.get("/api/status").json()
     assert {j["name"] for j in s["jobs"]} == {"fotos", "drive", "drive2"}
@@ -285,7 +285,7 @@ def test_invalid_config_is_rejected_and_nothing_changes(client, rt, bad, needle)
     r = client.post("/api/config", json={"text": bad}, headers=H)
     assert r.status_code == 400 and needle in r.json()["detail"]
     assert rt.config_text() == before
-    assert client.get("/api/status").json()["accounts"][0]["name"] == "ben"
+    assert client.get("/api/status").json()["accounts"][0]["name"] == "home"
 
 
 def test_starter_config_is_created(tmp_path, monkeypatch):
@@ -314,7 +314,7 @@ def test_busy_account_answers_409_instead_of_hanging(client, rt):
     import threading
 
     sign_in(client)
-    auth = rt.service.auth["ben"]
+    auth = rt.service.auth["home"]
     auth.busy_timeout = 0.05
     holding, release = threading.Event(), threading.Event()
 
@@ -327,7 +327,7 @@ def test_busy_account_answers_409_instead_of_hanging(client, rt):
     t.start()
     holding.wait(5)
     try:
-        r = client.post("/api/accounts/ben/check", json={}, headers=H)
+        r = client.post("/api/accounts/home/check", json={}, headers=H)
         assert r.status_code == 409 and "Sync" in r.json()["detail"]
         assert client.get("/api/status").status_code == 200  # the overview never blocks
     finally:
@@ -348,10 +348,10 @@ def test_synology_channel_calls_synodsmnotify_with_string_keys(tmp_path, monkeyp
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{fake.parent}:{os.environ['PATH']}")
     n = Notifier([NotifyChannel(type="synology")], State(":memory:"))
-    assert n.send("auth_required", "Anmeldung nötig", "Konto ben braucht einen Code")[0].ok
+    assert n.send("auth_required", "Anmeldung nötig", "Konto home braucht einen Code")[0].ok
     assert (tmp_path / "args").read_text().splitlines() == [
         "-c", "com.snugport.app", "@administrators", "snugport:app:app_name", "snugport:notify:message",
-        "Anmeldung nötig", "Konto ben braucht einen Code"]
+        "Anmeldung nötig", "Konto home braucht einen Code"]
     failed = n.send("test", "boom", "x")[0]
     assert not failed.ok and "synodsmnotify failed" in failed.error
     monkeypatch.setenv("PATH", "/nonexistent")
@@ -365,8 +365,8 @@ def test_history_aggregates_runs_per_day_and_job(client, rt):
         wait_idle(rt)
     client.post("/api/jobs/drive/run", json={"dry_run": True}, headers=H)  # test runs are not history
     wait_idle(rt)
-    rt.service.providers["ben"].fail_downloads = True
-    rt.service.providers["ben"].files["neu.txt"] = b"x"
+    rt.service.providers["home"].fail_downloads = True
+    rt.service.providers["home"].files["neu.txt"] = b"x"
     client.post("/api/jobs/drive/run", json={}, headers=H)
     wait_idle(rt)
     h = client.get("/api/history?days=7").json()
@@ -383,7 +383,7 @@ def test_history_aggregates_runs_per_day_and_job(client, rt):
 def test_history_tells_good_runs_from_bad_ones_and_a_day_that_ended_well(client, rt):
     """Two failed runs and then a good one must not look like a failed day."""
     sign_in(client)
-    provider = rt.service.providers["ben"]
+    provider = rt.service.providers["home"]
     provider.fail_downloads = True
     client.post("/api/jobs/drive/run", json={}, headers=H)
     wait_idle(rt)
@@ -422,7 +422,7 @@ def test_a_run_that_broke_off_late_still_counts_what_it_brought(client, rt):
 
 def test_history_lists_runs_without_their_error_lists(client, rt):
     sign_in(client)
-    rt.service.providers["ben"].fail_downloads = True
+    rt.service.providers["home"].fail_downloads = True
     client.post("/api/jobs/drive/run", json={}, headers=H)
     wait_idle(rt)
     (run,) = client.get("/api/history?days=1").json()["days"][0]["runs"]
@@ -487,13 +487,13 @@ def test_events_older_than_90_days_are_dropped(rt):
 
 
 def test_errors_shown_in_the_dashboard_are_also_in_the_service_log(client, rt, caplog):
-    rt.service.providers["ben"].unreachable = True
+    rt.service.providers["home"].unreachable = True
     with caplog.at_level("WARNING", logger="snugport.web"):
-        assert client.post("/api/accounts/ben/login", json={"password": "demo"}, headers=H).status_code == 502
-        rt.service.providers["ben"].unreachable = False
-        assert client.post("/api/accounts/ben/login", json={"password": "falsch"}, headers=H).status_code == 400
-    assert "/api/accounts/ben/login: iCloud error: iCloud not reachable" in caplog.text
-    assert "/api/accounts/ben/login: sign-in rejected: wrong password" in caplog.text
+        assert client.post("/api/accounts/home/login", json={"password": "demo"}, headers=H).status_code == 502
+        rt.service.providers["home"].unreachable = False
+        assert client.post("/api/accounts/home/login", json={"password": "falsch"}, headers=H).status_code == 400
+    assert "/api/accounts/home/login: iCloud error: iCloud not reachable" in caplog.text
+    assert "/api/accounts/home/login: sign-in rejected: wrong password" in caplog.text
     assert client.get("/api/status").json()["accounts"][0]["login_error"] == "wrong password"
 
 
@@ -518,13 +518,13 @@ from snugport.config import form_to_text, parse_config, text_to_form  # noqa: E4
 RICH = """
 # my comment
 accounts:
-  - {name: ben, apple_id: ben@example.com}
+  - {name: home, apple_id: home@example.com}
   - {name: anna, apple_id: anna@example.com, provider: fake}
 photos:
-  - {name: fotos, account: ben, target: /volume1/x/Fotos, versions: [original, adjusted], on_remote_delete: trash}
+  - {name: fotos, account: home, target: /volume1/x/Fotos, versions: [original, adjusted], on_remote_delete: trash}
   - {name: neu, account: anna, target: /volume1/x/Neu, recent: 50, include_videos: false}
 drive:
-  - {name: drive, account: ben, target: /volume1/x/Drive, remote_path: /Dokumente, interval_minutes: 15}
+  - {name: drive, account: home, target: /volume1/x/Drive, remote_path: /Dokumente, interval_minutes: 15}
 notifications:
   - {type: email, host: smtp.example.com, username: nas@example.com, password: "${SMTP_PASSWORD}", to: me@example.com,
      events: [sync_summary, sync_failed]}
@@ -535,7 +535,7 @@ auth: {warn_days_before_expiry: 10}
 
 def test_form_shows_every_setting_with_defaults_filled_in():
     form = text_to_form(RICH)
-    assert [a["name"] for a in form["accounts"]] == ["ben", "anna"]
+    assert [a["name"] for a in form["accounts"]] == ["home", "anna"]
     fotos = form["photos"][0]
     assert (fotos["versions"], fotos["on_remote_delete"], fotos["folder_template"], fotos["interval_minutes"]) == (
         ["original", "adjusted"], "trash", "{year}/{month}", None)

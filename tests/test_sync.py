@@ -405,15 +405,15 @@ def test_start_and_summary_are_opt_in(env):
 def test_start_and_summary_for_every_real_run(tmp_path):
     from conftest import Env
 
-    env = Env(tmp_path, accounts=[{"name": "ben", "apple_id": "demo@example.com", "provider": "fake", "notify": ["*"]}])
+    env = Env(tmp_path, accounts=[{"name": "home", "apple_id": "demo@example.com", "provider": "fake", "notify": ["*"]}])
     env.sign_in()
     env.svc.run_job("drive", dry_run=True)
     assert env.events() == []  # test runs stay quiet
     env.svc.run_job("drive")
     assert env.events() == ["sync_started", "sync_summary"]
     start, summary = env.sent
-    assert "drive" in start["title"] and "ben" in start["message"]
-    assert start["message"] == "Drive · Konto ben" and str(env.svc.jobs["drive"].target) not in start["message"]
+    assert "drive" in start["title"] and "home" in start["message"]
+    assert start["message"] == "Drive · Konto home" and str(env.svc.jobs["drive"].target) not in start["message"]
     assert summary["message"] == "4 neu · 57 B · 0 s"  # short enough for a push: only what is not zero
     env.sent.clear()
     env.provider.fail_downloads = True
@@ -425,7 +425,7 @@ def test_start_and_summary_for_every_real_run(tmp_path):
 def test_account_can_pick_single_events_and_a_channel_can_narrow_them(tmp_path):
     from conftest import Env
 
-    account = {"name": "ben", "apple_id": "demo@example.com", "provider": "fake", "notify": ["sync_summary", "sync_failed"]}
+    account = {"name": "home", "apple_id": "demo@example.com", "provider": "fake", "notify": ["sync_summary", "sync_failed"]}
     env = Env(tmp_path, accounts=[account])
     env.sign_in()
     env.svc.run_job("fotos")
@@ -448,31 +448,31 @@ def test_each_account_decides_what_it_reports(tmp_path):
 
     cfg = Config.model_validate({
         "data_dir": str(tmp_path / "data"),
-        "accounts": [{"name": "ben", "apple_id": "b@example.com", "provider": "fake", "notify": ["*"]},
+        "accounts": [{"name": "home", "apple_id": "b@example.com", "provider": "fake", "notify": ["*"]},
                      {"name": "anna", "apple_id": "a@example.com", "provider": "fake", "notify": []}],
-        "drive": [{"name": "ben-drive", "account": "ben", "target": str(tmp_path / "ben")},
+        "drive": [{"name": "home-drive", "account": "home", "target": str(tmp_path / "home")},
                   {"name": "anna-drive", "account": "anna", "target": str(tmp_path / "anna")}],
         "notifications": [{"type": "webhook", "url": "http://hook.test/"}],
     })
     sent = []
     state = State(":memory:")
     http = httpx.Client(transport=httpx.MockTransport(lambda r: (sent.append(json.loads(r.content)["title"]), httpx.Response(200))[1]))
-    svc = Service(cfg, state, {"ben": FakeProvider(), "anna": FakeProvider()}, Notifier(cfg.notifications, state, http=http))
-    for name in ("ben", "anna"):
+    svc = Service(cfg, state, {"home": FakeProvider(), "anna": FakeProvider()}, Notifier(cfg.notifications, state, http=http))
+    for name in ("home", "anna"):
         svc.auth[name].login("demo")
         svc.auth[name].submit_2fa("123456")
     sent.clear()
-    svc.run_job("ben-drive")
+    svc.run_job("home-drive")
     svc.run_job("anna-drive")
-    assert sent == ["Sync gestartet: ben-drive", "Sync erfolgreich: ben-drive"]
+    assert sent == ["Sync gestartet: home-drive", "Sync erfolgreich: home-drive"]
 
 
 # --- schedule per account ---------------------------------------------------------
 def test_jobs_follow_their_account_schedule_unless_they_set_their_own(tmp_path):
     from conftest import Env
 
-    env = Env(tmp_path, accounts=[{"name": "ben", "apple_id": "demo@example.com", "provider": "fake", "interval_minutes": 120}],
-              drive=[{"name": "drive", "account": "ben", "target": str(tmp_path / "drive"), "interval_minutes": 30}])
+    env = Env(tmp_path, accounts=[{"name": "home", "apple_id": "demo@example.com", "provider": "fake", "interval_minutes": 120}],
+              drive=[{"name": "drive", "account": "home", "target": str(tmp_path / "drive"), "interval_minutes": 30}])
     env.sign_in()
     env.svc.tick()
     assert len(env.state.runs()) == 2
@@ -489,7 +489,7 @@ def test_jobs_follow_their_account_schedule_unless_they_set_their_own(tmp_path):
 def test_daily_schedule_runs_once_a_day_at_the_given_local_time(tmp_path):
     from conftest import Env
 
-    env = Env(tmp_path, accounts=[{"name": "ben", "apple_id": "demo@example.com", "provider": "fake", "daily_at": "02:30"}])
+    env = Env(tmp_path, accounts=[{"name": "home", "apple_id": "demo@example.com", "provider": "fake", "daily_at": "02:30"}])
     env.sign_in()
     start = env.clock.now.astimezone()
     env.svc.tick()  # first start runs right away
@@ -511,7 +511,7 @@ def test_a_failed_run_waits_for_the_next_regular_time(tmp_path):
     """No retry of its own: the failure is reported, and the schedule stays what the settings say."""
     from conftest import Env
 
-    env = Env(tmp_path, accounts=[{"name": "ben", "apple_id": "demo@example.com", "provider": "fake", "daily_at": "02:30"}])
+    env = Env(tmp_path, accounts=[{"name": "home", "apple_id": "demo@example.com", "provider": "fake", "daily_at": "02:30"}])
     env.sign_in()
     env.provider.fail_downloads = True
     assert env.svc.run_job("fotos")["status"] == "failed"
@@ -526,7 +526,7 @@ def test_a_failed_run_waits_for_the_next_regular_time(tmp_path):
 def test_a_failed_run_at_an_interval_is_not_brought_forward(tmp_path):
     from conftest import Env
 
-    env = Env(tmp_path, accounts=[{"name": "ben", "apple_id": "demo@example.com", "provider": "fake", "interval_minutes": 120}])
+    env = Env(tmp_path, accounts=[{"name": "home", "apple_id": "demo@example.com", "provider": "fake", "interval_minutes": 120}])
     env.sign_in()
     env.provider.fail_downloads = True
     env.svc.run_job("fotos")
@@ -537,8 +537,8 @@ def test_a_failed_run_at_an_interval_is_not_brought_forward(tmp_path):
 def test_a_job_can_have_a_time_of_day_of_its_own(tmp_path):
     from conftest import Env
 
-    env = Env(tmp_path, accounts=[{"name": "ben", "apple_id": "demo@example.com", "provider": "fake", "interval_minutes": 120}],
-              drive=[{"name": "drive", "account": "ben", "target": str(tmp_path / "drive"), "daily_at": "04:15"}])
+    env = Env(tmp_path, accounts=[{"name": "home", "apple_id": "demo@example.com", "provider": "fake", "interval_minutes": 120}],
+              drive=[{"name": "drive", "account": "home", "target": str(tmp_path / "drive"), "daily_at": "04:15"}])
     env.sign_in()
     env.svc.tick()
     jobs = {j["name"]: j["schedule"] for j in env.svc.status()["jobs"]}
@@ -556,8 +556,8 @@ def test_a_job_can_have_a_time_of_day_of_its_own(tmp_path):
 def test_a_job_interval_overrides_the_time_of_day_of_its_account(tmp_path):
     from conftest import Env
 
-    env = Env(tmp_path, accounts=[{"name": "ben", "apple_id": "demo@example.com", "provider": "fake", "daily_at": "02:30"}],
-              drive=[{"name": "drive", "account": "ben", "target": str(tmp_path / "drive"), "interval_minutes": 30}])
+    env = Env(tmp_path, accounts=[{"name": "home", "apple_id": "demo@example.com", "provider": "fake", "daily_at": "02:30"}],
+              drive=[{"name": "drive", "account": "home", "target": str(tmp_path / "drive"), "interval_minutes": 30}])
     env.sign_in()
     env.svc.run_job("drive")
     started = datetime.fromisoformat(env.state.last_run("drive")["started"])
@@ -623,25 +623,25 @@ def test_two_accounts_sync_independently_into_their_own_folders(tmp_path):
 
     cfg = Config.model_validate({
         "data_dir": str(tmp_path / "data"),
-        "accounts": [{"name": "ben", "apple_id": "ben@example.com", "provider": "fake"},
+        "accounts": [{"name": "home", "apple_id": "home@example.com", "provider": "fake"},
                      {"name": "anna", "apple_id": "anna@example.com", "provider": "fake"}],
-        "photos": [{"name": "ben-fotos", "account": "ben", "target": str(tmp_path / "ben")},
+        "photos": [{"name": "home-fotos", "account": "home", "target": str(tmp_path / "home")},
                    {"name": "anna-fotos", "account": "anna", "target": str(tmp_path / "anna")}],
     })
-    providers = {"ben": FakeProvider("ben@example.com", photos=5), "anna": FakeProvider("anna@example.com", photos=3)}
+    providers = {"home": FakeProvider("home@example.com", photos=5), "anna": FakeProvider("anna@example.com", photos=3)}
     svc = Service(cfg, State(":memory:"), providers)
-    for name in ("ben", "anna"):
+    for name in ("home", "anna"):
         svc.auth[name].login("demo")
         svc.auth[name].submit_2fa("123456")
     providers["anna"].expire()  # one account losing its session must not stop the other
     svc.auth["anna"].check()
     svc.tick()
     runs = {r["job"]: r["status"] for r in svc.state.runs()}
-    assert runs == {"ben-fotos": "ok"}
-    assert len([p for p in (tmp_path / "ben").rglob("*.HEIC")]) + len([p for p in (tmp_path / "ben").rglob("*.MOV")]) == 6
+    assert runs == {"home-fotos": "ok"}
+    assert len([p for p in (tmp_path / "home").rglob("*.HEIC")]) + len([p for p in (tmp_path / "home").rglob("*.MOV")]) == 6
     assert not (tmp_path / "anna").exists()
     st = svc.status()
-    assert {a["name"]: a["state"] for a in st["accounts"]} == {"ben": "ok", "anna": "needs_2fa"}
+    assert {a["name"]: a["state"] for a in st["accounts"]} == {"home": "ok", "anna": "needs_2fa"}
     assert st["problems"] == ["anna"]
     svc.auth["anna"].submit_2fa("123456")
     svc.tick()
@@ -1090,8 +1090,8 @@ def _restart(env):
     from snugport.service import Service
 
     env.provider.loaded = False
-    env.svc = Service(env.cfg, env.state, {"ben": env.provider}, env.notifier, env.clock)
-    env.auth = env.svc.auth["ben"]
+    env.svc = Service(env.cfg, env.state, {"home": env.provider}, env.notifier, env.clock)
+    env.auth = env.svc.auth["home"]
     return env.svc
 
 
@@ -1099,7 +1099,7 @@ def test_manual_run_right_after_a_restart_loads_the_stored_session_first(env):
     env.sign_in()
     env.svc.run_job("drive")
     svc = _restart(env)
-    assert svc.auth["ben"].current == "ok" and not svc.auth["ben"].loaded  # looks signed in, but nothing is loaded
+    assert svc.auth["home"].current == "ok" and not svc.auth["home"].loaded  # looks signed in, but nothing is loaded
     run = svc.run_job("fotos", dry_run=True)   # the user clicks "Testlauf" a second after the update
     assert run["status"] == "ok", run["error"]
     assert env.events() == []  # and nobody is asked for a code
@@ -1113,7 +1113,7 @@ def test_scheduler_loads_the_session_on_its_first_pass_after_a_restart(env):
     original = env.provider.probe
     env.provider.probe = lambda: (probes.append(1), original())[1]
     svc.tick()            # the last check was seconds ago - it still must not be skipped
-    assert probes == [1] and svc.auth["ben"].loaded
+    assert probes == [1] and svc.auth["home"].loaded
     svc.tick()
     assert probes == [1]  # afterwards the normal interval applies again
 
@@ -1135,7 +1135,7 @@ def test_session_really_gone_after_a_restart_is_reported_as_such(env):
     env.provider.expire()
     with pytest.raises(AuthRequired):
         svc.run_job("fotos")
-    assert svc.auth["ben"].current in ("needs_password", "needs_2fa") and env.events() == ["auth_required"]
+    assert svc.auth["home"].current in ("needs_password", "needs_2fa") and env.events() == ["auth_required"]
 
 
 # --- a run of hundreds of GB: throttling and sessions that drop -------------------
@@ -1322,10 +1322,10 @@ def test_one_visible_file_layout_survives_a_lost_database(env, tmp_path):
     main = _browse(env, tmp_path)
     env.svc.run_job("fotos")
     before = _names(main)
-    fresh = Service(env.cfg, State(":memory:"), {"ben": env.provider}, env.notifier, env.clock)
+    fresh = Service(env.cfg, State(":memory:"), {"home": env.provider}, env.notifier, env.clock)
     job = fresh.jobs["fotos"]
     job.versions, job.one_visible_file = ["original", "adjusted", "alternative"], True
-    fresh.state.update_account("ben", state="ok")
+    fresh.state.update_account("home", state="ok")
     stats = fresh.run_job("fotos")["stats"]
     assert (stats["downloaded"], stats["adopted"]) == (0, 30)
     assert _names(main) == before
@@ -1335,7 +1335,7 @@ def test_one_visible_file_layout_survives_a_lost_database(env, tmp_path):
 def _default_job(tmp_path, **extra):
     from conftest import Env
 
-    env = Env(tmp_path, photos=[{"name": "fotos", "account": "ben", "target": str(tmp_path / "photos"), **extra}])
+    env = Env(tmp_path, photos=[{"name": "fotos", "account": "home", "target": str(tmp_path / "photos"), **extra}])
     env.sign_in()
     return env
 
@@ -1687,7 +1687,7 @@ def test_a_test_run_announces_moves_without_moving(env, tmp_path):
 def test_one_visible_file_layout_moves_edit_original_and_raw_together(tmp_path):
     from conftest import Env
 
-    env = Env(tmp_path, photos=[{"name": "fotos", "account": "ben", "target": str(tmp_path / "photos"),
+    env = Env(tmp_path, photos=[{"name": "fotos", "account": "home", "target": str(tmp_path / "photos"),
                                  "versions": ["adjusted", "original", "alternative"]}])
     env.sign_in()
     root = tmp_path / "photos"
@@ -1706,7 +1706,7 @@ def test_one_visible_file_layout_moves_edit_original_and_raw_together(tmp_path):
 def _recent_env(tmp_path, **job):
     from conftest import Env
 
-    return Env(tmp_path, photos=[{"name": "fotos", "account": "ben", "target": str(tmp_path / "photos"),
+    return Env(tmp_path, photos=[{"name": "fotos", "account": "home", "target": str(tmp_path / "photos"),
                                   "versions": ["original"], "one_visible_file": False, "recent": 5, **job}])
 
 
@@ -1769,7 +1769,7 @@ def test_the_start_message_says_when_a_run_goes_through_everything(tmp_path):
     env.clock.advance(days=1)
     env.svc.run_job("fotos")
     starts = [m["message"] for m in env.sent if m["event"] == "sync_started"]
-    assert starts == ["Fotos · Konto ben · vollständiger Abgleich", "Fotos · Konto ben"]
+    assert starts == ["Fotos · Konto home · vollständiger Abgleich", "Fotos · Konto home"]
 
 
 # --- progress ---------------------------------------------------------------------------
@@ -1823,7 +1823,7 @@ def test_a_file_deleted_on_the_nas_stays_deleted_when_the_photo_changes_in_iclou
 def test_an_edit_of_a_photo_deleted_on_the_nas_is_not_loaded(tmp_path):
     from conftest import Env
 
-    env = Env(tmp_path, photos=[{"name": "fotos", "account": "ben", "target": str(tmp_path / "photos")}])
+    env = Env(tmp_path, photos=[{"name": "fotos", "account": "home", "target": str(tmp_path / "photos")}])
     env.sign_in()
     env.svc.run_job("fotos")
     (tmp_path / "photos/2026/01/IMG_1001.HEIC").unlink()  # the whole asset: it has just this file

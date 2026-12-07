@@ -137,7 +137,7 @@ Der Reverse Proxy von DSM nimmt die Verbindung verschlüsselt an und reicht sie 
 Snugport weiter.
 
 1. *Systemsteuerung › Anmeldeportal › Erweitert › Reverse Proxy › Erstellen*.
-2. **Quelle:** Protokoll `HTTPS`, Hostname z. B. `snugport.<dein-name>.synology.me` oder leer,
+2. **Quelle:** Protokoll `HTTPS`, Hostname z. B. `snugport.<name>.synology.me` oder leer,
    ein freier Port (z. B. `8478`). **Ziel:** Protokoll `HTTP`, Hostname `localhost`, Port `8477`.
 3. Unter *Sicherheit › Zertifikat › Einstellungen* dem neuen Eintrag ein gültiges Zertifikat
    zuweisen.

@@ -1,6 +1,6 @@
 # Snugport
 
-iCloud Fotos und Drive für dein Synology-NAS.
+iCloud Fotos und Drive für das Synology-NAS.
 
 [English](README.md) | **Deutsch**
 

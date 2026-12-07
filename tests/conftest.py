@@ -30,10 +30,10 @@ class Env:
         self.sent: list[dict] = []
         self.cfg = Config.model_validate({
             "data_dir": str(tmp_path / "data"),
-            "accounts": [{"name": "ben", "apple_id": "demo@example.com", "provider": "fake"}],
-            "photos": [{"name": "fotos", "account": "ben", "target": str(tmp_path / "photos"),
+            "accounts": [{"name": "home", "apple_id": "demo@example.com", "provider": "fake"}],
+            "photos": [{"name": "fotos", "account": "home", "target": str(tmp_path / "photos"),
                         "versions": ["original"], "one_visible_file": False}],  # icloudpd-style unless a test says otherwise
-            "drive": [{"name": "drive", "account": "ben", "target": str(tmp_path / "drive")}],
+            "drive": [{"name": "drive", "account": "home", "target": str(tmp_path / "drive")}],
             "notifications": [{"type": "webhook", "url": "http://hook.test/"}],  # default: alerts only
             **cfg_extra,
         })
@@ -46,8 +46,8 @@ class Env:
         self.notifier = Notifier(self.cfg.notifications, self.state,
                                  http=httpx.Client(transport=httpx.MockTransport(handler)), clock=self.clock)
         self.provider = FakeProvider()
-        self.svc = Service(self.cfg, self.state, {"ben": self.provider}, self.notifier, self.clock)
-        self.auth = self.svc.auth["ben"]
+        self.svc = Service(self.cfg, self.state, {"home": self.provider}, self.notifier, self.clock)
+        self.auth = self.svc.auth["home"]
 
     def events(self) -> list[str]:
         return [m["event"] for m in self.sent]
