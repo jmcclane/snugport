@@ -31,6 +31,7 @@
 "%d.%m.%Y": "%d %b %Y",
 "Kanal '{label}' fehlgeschlagen: {error}": "Channel '{label}' failed: {error}",
 "Download-Adresse nicht mehr gültig (HTTP 410): {name}": "Download address no longer valid (HTTP 410): {name}",
+"Apple hat die Fotomediathek für den Webzugriff noch nicht vorbereitet. Einmal mit dieser Apple-ID auf icloud.com „Fotos“ öffnen und den Lauf danach wiederholen.": "Apple has not prepared the photo library for web access yet. Open Photos on icloud.com once with this Apple ID, then repeat the run.",
 "Code-Eingabe steht aus.": "Waiting for the code to be entered.",
 "Kein gespeichertes Sitzungstoken.": "No stored session token.",
 "Apple drosselt gerade die Zugriffe. Der Lauf endet hier und wird beim nächsten Mal fortgesetzt.": "Apple is throttling access at the moment. The run ends here and continues next time.",

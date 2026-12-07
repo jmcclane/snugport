@@ -1526,6 +1526,21 @@ def test_a_failed_run_is_written_to_the_service_log(env, caplog):
     assert "IMG_1000.HEIC: download failed (simulated)" in text  # the first single errors, too
 
 
+def test_a_failed_run_leaves_the_place_of_the_error_in_the_service_log(env, caplog):
+    env.sign_in()
+
+    def listing(*_, **__):
+        try:
+            raise ValueError("refused by the service")
+        except ValueError as exc:
+            raise ProviderError("Bad Request (400)") from exc
+
+    env.provider.iter_photos = listing
+    with caplog.at_level("ERROR", logger="snugport.service"):
+        assert env.svc.run_job("fotos")["status"] == "failed"
+    assert "Traceback" in caplog.text and "in listing" in caplog.text and "refused by the service" in caplog.text
+
+
 def test_push_texts_are_short(env):
     from snugport.service import _fmt_duration, _summary
 

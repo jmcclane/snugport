@@ -60,6 +60,10 @@ class PyiCloudProvider:
 
         if isinstance(exc, (e.PyiCloudFailedLoginException, e.PyiCloudPasswordException)):
             return LoginFailed(short_error(str(exc)) or "login failed")
+        if isinstance(exc, e.PyiCloudServiceNotActivatedException) and "indexing" in str(exc):
+            # Apple keeps an index of its own for web access. An account whose
+            # photos were never opened on icloud.com has none; signing in again does not help.
+            return ProviderError(tr("Apple hat die Fotomediathek für den Webzugriff noch nicht vorbereitet. Einmal mit dieser Apple-ID auf icloud.com „Fotos“ öffnen und den Lauf danach wiederholen."))
         if isinstance(
             exc,
             (

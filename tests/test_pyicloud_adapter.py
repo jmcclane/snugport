@@ -489,6 +489,18 @@ def test_service_not_activated_is_a_session_problem_not_a_random_failure(provide
         del type(api).photos
 
 
+def test_a_photo_library_without_web_index_is_not_a_session_problem(provider, api):
+    """Seen with an account whose photos had never been opened on icloud.com."""
+    type(api).photos = property(lambda self: (_ for _ in ()).throw(pe.PyiCloudServiceNotActivatedException(
+        "iCloud Photo Library not finished indexing. Please try again in a few minutes.")))
+    try:
+        with pytest.raises(ProviderError) as caught:
+            list(provider.iter_photos(None, None))
+    finally:
+        del type(api).photos
+    assert not isinstance(caught.value, AuthRequired) and "icloud.com" in str(caught.value)
+
+
 # --- long runs: broken transfers resume, throttling backs off -------------------
 class Flow:
     """A scripted server: each entry is one response to a request."""

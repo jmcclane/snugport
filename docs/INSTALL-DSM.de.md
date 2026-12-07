@@ -169,5 +169,6 @@ sudo -u snugport /var/packages/snugport/target/bin/snugport check
 | Paket startet nicht | Port 8477 belegt oder Konfiguration defekt; siehe `snugport.log` |
 | Job „Fehlgeschlagen: übergeordneter Ordner existiert nicht“ | Zielpfad falsch oder Volume nicht eingehängt; Snugport legt bewusst keine Volumes an |
 | Job „Löschbremse“ | In iCloud fehlen plötzlich viele Dateien. Prüfen, dann im Dashboard „Löschungen erlauben“ |
+| Foto-Job „Fehlgeschlagen: Apple hat die Fotomediathek für den Webzugriff noch nicht vorbereitet“ | Die Fotos dieser Apple-ID wurden noch nie im Web geöffnet. Einmal mit dieser Apple-ID auf icloud.com „Fotos“ öffnen und den Lauf danach wiederholen |
 | Kein Schreibzugriff | Dem Benutzer `snugport` Rechte auf den gemeinsamen Ordner geben |
 | Banner „Konfigurationsdatei ungültig“ | Im Tab *Konfiguration* korrigieren; der Dienst läuft so lange ohne Jobs |

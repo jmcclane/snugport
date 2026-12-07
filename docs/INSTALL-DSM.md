@@ -172,5 +172,6 @@ sudo -u snugport /var/packages/snugport/target/bin/snugport check
 | Package does not start | Port 8477 is in use or the configuration is broken; see `snugport.log` |
 | Job "Failed": "The parent folder of … does not exist" | Wrong target path or volume not mounted; Snugport deliberately does not create volumes |
 | Job "Delete guard" | Many files are suddenly missing in iCloud. Check, then choose "Allow deletions" in the dashboard |
+| Photo job "Failed": "Apple has not prepared the photo library for web access yet" | The photos of this Apple ID have never been opened on the web. Open Photos on icloud.com once with this Apple ID, then repeat the run |
 | No write access | Give the user `snugport` permissions on the shared folder |
 | Banner "The configuration file is invalid" | Correct it in the tab *Configuration*; until then the service runs without jobs |

@@ -92,10 +92,16 @@ td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .jobs { display: grid; grid-template-columns: auto minmax(0, 2.2fr) minmax(0, 1.7fr) auto; column-gap: 24px; }  /* all rows share the columns */
 .job { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: 8px; align-items: start; }
 .job > :first-child { max-width: 280px; }
+.jobsets { display: grid; grid-template-columns: auto minmax(0, 2.2fr) minmax(0, 1.7fr) auto; column-gap: 24px; }  /* one box per account, same columns in all */
+.jobsets > * { grid-column: 1 / -1; }
+.jobsets > .jobs { grid-template-columns: subgrid; }
+.jobsets > .group { margin: 24px 4px 10px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.jobsets > .group:first-child { margin-top: 0; }
+.group .sub { font-weight: 400; margin-left: 6px; }
 .job .name { font-size: 17px; font-weight: 600; letter-spacing: -.01em; overflow-wrap: break-word; }
 .job .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .job .stock { font-weight: 600; font-variant-numeric: tabular-nums; }
-@media (max-width: 860px) { .jobs { grid-template-columns: minmax(0, 1fr); } .job > :first-child { max-width: none; } .job .acts { justify-content: flex-start; position: relative; } }
+@media (max-width: 860px) { .jobs, .jobsets { grid-template-columns: minmax(0, 1fr); } .job > :first-child { max-width: none; } .job .acts { justify-content: flex-start; position: relative; } }
 .chan { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .chan b { font-weight: 600; }
 textarea { width: 100%; min-height: 420px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -429,9 +435,10 @@ function accountCard(a) {
     ${form}${demo}</div>`;
 }
 
-function jobsTable(jobs) {
+function jobsTable(jobs, accounts) {
   if (!jobs.length) return `<div class="card sub">${T`Noch keine Jobs. Lege unter „Konfiguration“ Foto- oder Drive-Jobs an.`}</div>`;
-  return `<div class="list jobs">` + jobs.map(j => {
+  const many = new Set(jobs.map(j => j.account)).size > 1;  // then every account gets a box of its own
+  const row = j => {
     const n = esc(j.name), r = j.last_run;
     const queued = j.waiting;  // claimed, but another job of this account is still running
     const mode = j.running_dry ? T`Testlauf` : T`echter Lauf`;
@@ -458,7 +465,7 @@ function jobsTable(jobs) {
     // what a stopped run is waiting for stays in sight
     const force = !j.running && r && r.status === "blocked" ?
       `<button class="b" data-act="run-force" data-name="${n}" ${off}>${T`Löschungen erlauben`}</button>` : "";
-    return `<div class="job"><div><div class="name">${n}</div><div class="sub">${j.kind === "photos" ? T`Fotos` : "Drive"} · ${esc(j.account)}</div>
+    return `<div class="job"><div><div class="name">${n}</div><div class="sub">${j.kind === "photos" ? T`Fotos` : "Drive"}${many ? "" : " · " + esc(j.account)}</div>
         <div class="stock" style="margin-top:8px">${T`${j.totals.count.toLocaleString(LOCALE)} Dateien`}</div><div class="sub">${fmtBytes(j.totals.bytes)}</div>${j.missing
           ? `<div class="sub" title="${T`Beim letzten vollständigen Abgleich nicht mehr im Ordner gefunden. Sie zählen nicht zum Bestand.`}">${T`${j.missing.toLocaleString(LOCALE)} auf dem NAS gelöscht`}</div>` : ""}</div>
       <div>${st}${prog}<div class="sub" style="margin-top:6px">${esc(info)}</div>${plan}${err}</div>
@@ -466,7 +473,11 @@ function jobsTable(jobs) {
         <div class="sub">${T`letzter Erfolg: ${fmtTime(j.last_success)}`}</div>${full}</div>
       <div class="acts">${j.running ? `<button class="b" data-act="cancel" data-name="${n}">${T`Abbrechen`}</button>`
         : `<button class="b primary" data-act="run" data-name="${n}" ${off}>${T`Jetzt synchronisieren`}</button>${force}${more}`}</div></div>`;
-  }).join("") + `</div>`;
+  };
+  const box = list => `<div class="list jobs">` + list.map(row).join("") + `</div>`;
+  if (!many) return box(jobs);
+  return `<div class="jobsets">` + accounts.map(a => { const own = jobs.filter(j => j.account === a.name);
+    return own.length ? `<div class="group">${esc(a.name)}<span class="sub">${esc(a.apple_id)}</span></div>` + box(own) : ""; }).join("") + `</div>`;
 }
 
 let SCHED_PAUSED = false;
@@ -483,7 +494,7 @@ function render(s) {
   patch($("banner"), banner);
   patch($("accounts"), s.accounts.length ? s.accounts.map(accountCard).join("") :
     `<div class="card sub">${T`Noch kein Apple-Konto. Trage es unter „Konfiguration“ ein.`}</div>`);
-  patch($("jobs"), jobsTable(s.jobs));
+  patch($("jobs"), jobsTable(s.jobs, s.accounts));
   patch($("schedctl"), s.paused
     ? `<span class="badge warn">${T`Automatische Läufe angehalten`}</span> <button class="b" data-act="resume">${T`Automatische Läufe fortsetzen`}</button>`
     : `<button class="b" data-act="pause">${T`Automatische Läufe anhalten`}</button>`);

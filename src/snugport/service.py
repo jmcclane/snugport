@@ -182,7 +182,7 @@ class Service:
         prev = self.state.runs(job.name, 2)
         prev_status = prev[1]["status"] if len(prev) > 1 else None
         stats = self.progress[job.name] = new_stats()
-        status, error = "ok", ""
+        status, error, cause = "ok", "", None
         stop = lambda: job.name in self._cancel
         began = self.clock()
         if not dry_run:
@@ -223,7 +223,7 @@ class Service:
         except DeleteBrake as exc:
             status, error = "blocked", str(exc)
         except (ProviderError, OSError) as exc:
-            status, error = "failed", str(exc)
+            status, error, cause = "failed", str(exc), exc
         except Exception as exc:  # keep the scheduler alive, but make it visible
             log.exception("job %s crashed", job.name)
             status, error = "failed", f"{type(exc).__name__}: {exc}"
@@ -237,8 +237,9 @@ class Service:
                          (tr("Lauf {status}.", status=status + (" " + tr("(Testlauf)") if dry_run else "")) + " " + error).strip())
         if status not in ("ok", "cancelled"):
             # The dashboard's data is a database; the service log is what remains readable without it.
+            # The traceback names the request that was refused; the message alone often does not.
             log.error("job %s ended as %s%s after %s s: %s%s", job.name, status, " (dry run)" if dry_run else "",
-                      stats["seconds"], error, "".join(f"\n  {e}" for e in stats.get("errors", [])[:5]))
+                      stats["seconds"], error, "".join(f"\n  {e}" for e in stats.get("errors", [])[:5]), exc_info=cause)
         self._after_run(job, auth, status, error, stats, prev_status, dry_run)
         return self.state.runs(job.name, 1)[0]
 
