@@ -401,6 +401,73 @@ def test_count_for_the_progress_display(provider, photos):
     assert provider.count_photos(None, "Nope") is None
 
 
+class PagedAlbum:
+    """An album as pyicloud reads it: one request per page, the listing asks for page after page."""
+
+    def __init__(self, pages, refusals):
+        self.pages, self.refusals, self.asked = pages, list(refusals), []
+
+    def _get_photos_at(self, index, direction, page_size):
+        self.asked.append(index)
+        if index == 1 and self.refusals:
+            raise self.refusals.pop(0)
+        yield from self.pages[index]
+
+    @property
+    def photos(self):
+        for index in range(len(self.pages)):
+            yield from self._get_photos_at(index, None, 100)
+
+
+def _throttled_library(api, refusals):
+    album = PagedAlbum([[_asset("A", "IMG_1.HEIC")], [_asset("B", "IMG_2.HEIC")], [_asset("C", "IMG_3.HEIC")]], refusals)
+    api.photos = create_autospec(PhotosService, instance=True)
+    api.photos.all = album
+    return album
+
+
+def test_photo_listing_waits_and_asks_for_the_same_page_again(provider, api):
+    from pyicloud.services.photos.exceptions import PhotosApiError, PhotosRateLimited
+
+    waits = []
+    provider._sleep = waits.append
+    album = _throttled_library(api, [
+        PhotosApiError("Service Unavailable (503)", payload={"retryAfter": 605, "serverErrorCode": "TRY_AGAIN_LATER"}, status=503),
+        PhotosApiError("Service Unavailable (503)", payload={"retryAfter": 86400}, status=503),
+        PhotosRateLimited("Too Many Requests"),
+    ])
+    assert [p.id for p in provider.iter_photos(None, None)] == ["A", "B", "C"]
+    assert album.asked == [0, 1, 1, 1, 1, 2]
+    assert waits == [605, 900, 900]  # Apple's figure, capped; none named: the usual wait
+
+
+def test_photo_listing_ends_with_a_clear_signal_when_throttling_persists(provider, api):
+    from pyicloud.services.photos.exceptions import PhotosApiError
+    from snugport.providers.base import Throttled
+
+    waits = []
+    provider._sleep = waits.append
+    album = _throttled_library(api, [])
+    list(provider.iter_photos(None, None))  # pyicloud keeps the album: a later run must not wait more often
+    album.refusals = [PhotosApiError("Service Unavailable (503)", status=503)] * 99
+    with pytest.raises(Throttled, match="drosselt"):
+        list(provider.iter_photos(None, None))
+    assert waits == [60, 300, 900]
+
+
+def test_other_photo_errors_do_not_wait(provider, api):
+    from pyicloud.services.photos.exceptions import PhotosApiError
+
+    provider._sleep = lambda seconds: pytest.fail("waited")
+    _throttled_library(api, [PhotosApiError("Bad Request (400)", payload={"serverErrorCode": "ATOMIC_ERROR"}, status=400)])
+    with pytest.raises(ProviderError, match="Bad Request"):
+        list(provider.iter_photos(None, None))
+
+
+def test_real_pyicloud_still_reads_a_page_where_the_waiting_hooks_in():
+    assert callable(PhotoAlbum._get_photos_at)
+
+
 def test_newest_first_uses_the_recently_added_index(provider, photos):
     assert [p.filename for p in provider.iter_photos(None, None, newest_first=True)] == ["NEWEST.HEIC", "SECOND.HEIC"]
     photos.libraries["root"].recently_added.assert_called_once_with()

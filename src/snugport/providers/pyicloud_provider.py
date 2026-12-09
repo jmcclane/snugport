@@ -175,6 +175,7 @@ class PyiCloudProvider:
             else:
                 lib = photos.libraries[library] if library else photos
                 source = lib.albums[album] if album else lib.all
+            self._patient_pages(source)
             for a in source.photos:
                 res = a.resources
                 original = res.get("original")
@@ -197,8 +198,24 @@ class PyiCloudProvider:
                 )
         except KeyError as exc:
             raise ProviderError(f"library or album not found: {exc}") from exc
+        except ProviderError:
+            raise
         except Exception as exc:
             raise self._wrap(exc) from exc
+
+    def _patient_pages(self, album: Any) -> None:
+        """Make the listing of ``album`` wait while Apple throttles. pyicloud reads one
+        page per call of ``_get_photos_at``; an error there ends the whole listing, so
+        the same page is asked for again here. Without that method nothing changes."""
+        fetch = getattr(album, "_get_photos_at", None)
+        if fetch is None or getattr(fetch, "patient", False):
+            return
+
+        def page(*args, **kwargs):
+            return iter(self._patiently(lambda: list(fetch(*args, **kwargs))))
+
+        page.patient = True
+        album._get_photos_at = page
 
     def count_photos(self, library: str | None, album: str | None) -> int | None:
         try:
@@ -328,15 +345,22 @@ class PyiCloudProvider:
         while True:
             try:
                 return call()
-            except e.PyiCloudAPIResponseException as exc:
-                code = str(getattr(exc, "code", "") or "")
-                if not (code in ("429", "503") or "ACCESS_DENIED" in f"{code} {exc}"):
+            except e.PyiCloudException as exc:
+                # the photo service reports the status as ``status``, the others as ``code``
+                code = str(getattr(exc, "status", None) or getattr(exc, "code", "") or "")
+                asked = getattr(exc, "retry_after", None)  # only the photo service's 429 has it
+                if not (hasattr(exc, "retry_after") or code in ("429", "503") or "ACCESS_DENIED" in f"{code} {exc}"):
                     raise
                 throttles += 1
                 if throttles > len(THROTTLE_WAITS):
                     raise Throttled(tr("Apple drosselt gerade die Zugriffe. Der Lauf endet hier und wird beim "
                                        "nächsten Mal fortgesetzt.")) from exc
-                self._sleep(THROTTLE_WAITS[throttles - 1])
+                payload = getattr(exc, "payload", None)
+                if asked is None and isinstance(payload, dict):
+                    asked = payload.get("retryAfter")
+                # Apple's own figure where it names one, but never longer than the longest wait
+                named = isinstance(asked, (int, float)) and asked > 0
+                self._sleep(min(asked, THROTTLE_WAITS[-1]) if named else THROTTLE_WAITS[throttles - 1])
 
     def _walk(self, node: Any, prefix: str, skip) -> Iterator[RemoteFile]:
         for child in self._patiently(node.get_children):
