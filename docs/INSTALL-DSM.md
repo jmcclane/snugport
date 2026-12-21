@@ -13,10 +13,11 @@ English labels.
 
 ## 1. Choose the package
 
-The packages are built with `packaging/build_spk.py` (see [README](../README.md#development))
-and are then found in `dist/`.
+The packages are attached to the [releases](https://github.com/jmcclane/snugport/releases),
+together with a file of their SHA-256 checksums. They can also be built with
+`packaging/build_spk.py` (see [README](../README.md#development)) and are then found in `dist/`.
 
-| File in `dist/` | For |
+| File | For |
 |---|---|
 | `snugport-0.1.0-x86_64.spk` | Intel/AMD models (most Plus models) |
 | `snugport-0.1.0-aarch64.spk` | 64-bit ARM models (for example Realtek RTD1619B) |

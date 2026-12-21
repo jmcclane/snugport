@@ -10,10 +10,11 @@
 
 ## 1. Paket wählen
 
-Die Pakete entstehen mit `packaging/build_spk.py` (siehe [README](../README.de.md#entwicklung))
-und liegen danach in `dist/`.
+Die Pakete hängen an den [Releases](https://github.com/jmcclane/snugport/releases), zusammen
+mit einer Datei ihrer SHA-256-Prüfsummen. Sie lassen sich auch mit `packaging/build_spk.py`
+bauen (siehe [README](../README.de.md#entwicklung)) und liegen danach in `dist/`.
 
-| Datei in `dist/` | Für |
+| Datei | Für |
 |---|---|
 | `snugport-0.1.0-x86_64.spk` | Intel/AMD-Modelle (die meisten Plus-Modelle) |
 | `snugport-0.1.0-aarch64.spk` | 64-Bit-ARM-Modelle (z. B. Realtek RTD1619B) |

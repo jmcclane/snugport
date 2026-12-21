@@ -77,8 +77,10 @@ nötig ist, und zeigt alles in einem Dashboard.
 
 Ausführliche Anleitung: [docs/INSTALL-DSM.de.md](docs/INSTALL-DSM.de.md). Kurzfassung:
 
-1. Pakete bauen (siehe [Entwicklung](#entwicklung)) und das zur CPU passende aus `dist/`
-   wählen: `…-x86_64.spk` (Intel/AMD) oder `…-aarch64.spk` (ARM).
+1. Das zur CPU passende Paket von den
+   [Releases](https://github.com/jmcclane/snugport/releases) laden: `…-x86_64.spk` (Intel/AMD)
+   oder `…-aarch64.spk` (ARM). Die Pakete lassen sich auch aus den Quellen bauen (siehe
+   [Entwicklung](#entwicklung)).
 2. In DSM *Paket-Zentrum › Manuelle Installation* öffnen, die Datei auswählen und ein
    Dashboard-Passwort vergeben.
 3. `http://<nas>:8477` öffnen (Benutzer `admin`), unter *Konfiguration* Konto und Jobs

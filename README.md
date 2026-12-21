@@ -72,8 +72,10 @@ needed, and shows everything in a dashboard.
 
 Full guide: [docs/INSTALL-DSM.md](docs/INSTALL-DSM.md). In short:
 
-1. Build the packages (see [Development](#development)) and pick the one for your CPU from
-   `dist/`: `…-x86_64.spk` (Intel/AMD) or `…-aarch64.spk` (ARM).
+1. Download the package for your CPU from the
+   [releases](https://github.com/jmcclane/snugport/releases): `…-x86_64.spk` (Intel/AMD) or
+   `…-aarch64.spk` (ARM). The packages can also be built from source (see
+   [Development](#development)).
 2. In DSM open *Package Center › Manual Install*, select the file and set a dashboard password.
 3. Open `http://<nas>:8477` (user `admin`), add an account and its jobs under *Configuration*,
    then sign in to Apple under *Overview*.
